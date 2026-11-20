@@ -27,6 +27,8 @@
     statAverage: document.getElementById("statAverage"),
     statRebuys: document.getElementById("statRebuys"),
     statChipsInGame: document.getElementById("statChipsInGame"),
+    nextLevel: document.getElementById("nextLevel"),
+    nextLevelValue: document.getElementById("nextLevelValue"),
     structureList: document.getElementById("structureList"),
     btnFullscreen: document.getElementById("btnFullscreen"),
     btnSound: document.getElementById("btnSound"),
@@ -107,10 +109,36 @@
     el.statRebuys.textContent = formatNumber(s.rebuys);
     el.statChipsInGame.textContent = formatNumber(s.chips_in_game);
 
-    renderStructure(state);
+        renderStructure(state);
+    renderNextLevel(state);
 
     lastLevelIndex = cur.index;
     updateClock();
+  }
+
+  // ---------- Следующий уровень под текущими блайндами ----------
+  // Показываем ближайший следующий уровень; если он перерыв — сам перерыв.
+  function renderNextLevel(state) {
+    const levels = state.levels || [];
+    const next = levels[state.current.index + 1];
+
+    el.nextLevel.classList.remove("break-row", "is-last");
+
+    if (!next) {
+      el.nextLevelValue.textContent = "—";
+      el.nextLevel.classList.add("is-last");
+      return;
+    }
+
+    if (next.type === "break") {
+      el.nextLevelValue.textContent = `перерыв ${next.duration_min} мин`;
+      el.nextLevel.classList.add("break-row");
+      return;
+    }
+
+    const ante = next.ante ? ` · ${formatCompact(next.ante)}` : "";
+    el.nextLevelValue.textContent =
+      `${formatCompact(next.sb)} / ${formatCompact(next.bb)}${ante}`;
   }
 
   // ---------- Правая колонка: структура уровней и перерывов ----------
