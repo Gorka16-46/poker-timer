@@ -156,6 +156,11 @@ def tick(snapshot: TournamentSnapshot, now: float | None = None) -> bool:
 
     Возвращает True, если произошла смена уровня (для запуска звука у клиентов).
     Переход может «проматывать» несколько уровней, если сервер долго стоял.
+
+    Логика: пока текущий уровень просрочен, переходим на следующий, выставляя
+    ему остаток = длительность минус «перебор» (сколько времени ушло сверх
+    конца предыдущего уровня). Благодаря этому за один вызов проматывается
+    столько уровней, сколько реально прошло.
     """
     now = time.time() if now is None else now
     if not snapshot.timer.is_running:
@@ -164,30 +169,42 @@ def tick(snapshot: TournamentSnapshot, now: float | None = None) -> bool:
         return False
 
     changed = False
-    # Проматываем уровни, пока остаток <= 0 и есть куда идти.
     guard = 0
     while True:
-        overrun = remaining_ms(snapshot.timer, now)
-        if overrun > 0:
-            break
         guard += 1
         if guard > 10_000:  # защита от бесконечного цикла при странных данных
             break
-        # Запоминаем «перебор» (насколько просрочен текущий уровень),
-        # чтобы перенести его на следующий уровень — иначе при долгом
-        # простое сервера проматывался бы только один уровень.
-        carry = -overrun
-        moved = next_level(snapshot, now, carry_ms=carry)
-        changed = True
-        if not moved:
-            # Последний уровень завершён — останавливаемся на нуле
+
+        # Сколько миллисекунд прошло с начала отсчёта текущего уровня
+        elapsed = 0
+        if snapshot.timer.running_since is not None:
+            elapsed = int((now - snapshot.timer.running_since) * 1000.0)
+
+        remaining = snapshot.timer.remaining_ms_at_pause - elapsed
+        if remaining > 0:
+            break  # уровень ещё идёт
+
+        # Текущий уровень закончился. Перебор — это сколько ушло сверх его конца.
+        carry = -remaining
+
+        if snapshot.timer.level_index + 1 >= len(snapshot.levels):
+            # Турнир закончился: останавливаем таймер на нуле
             snapshot.timer.is_running = False
             snapshot.timer.running_since = None
             snapshot.timer.remaining_ms_at_pause = 0
             snapshot.timer.level_finished = True
+            changed = True
             break
-        # Остаток следующего уровня уже выставлен с учётом «перебора»;
-        # повторяем проверку, чтобы проматывать столько уровней, сколько нужно.
+
+        # Переходим на следующий уровень с учётом перебора
+        new_index = snapshot.timer.level_index + 1
+        new_duration = level_duration_ms(snapshot, new_index)
+        snapshot.timer.level_index = new_index
+        snapshot.timer.remaining_ms_at_pause = max(0, new_duration - carry)
+        snapshot.timer.running_since = now  # отсчёт новой базы с этого момента
+        snapshot.timer.level_finished = False
+        changed = True
+
     return changed
 
 
