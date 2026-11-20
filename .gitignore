@@ -10,3 +10,7 @@ data/*.db-shm
 .env
 *.egg-info/
 data/poker_timer.log
+data_pw/
+data_test/
+_screenshot*.png
+_*.png
