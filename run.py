@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import logging
+import sys
 import threading
 import time
 import urllib.error
@@ -36,7 +37,26 @@ def _open_browser_when_ready(url: str, health_url: str, timeout: float = 20.0) -
         LOGGER.warning("Не удалось открыть браузер, откройте вручную: %s", url)
 
 
+def _force_utf8_console() -> None:
+    """Консоль Windows: переключаем вывод на UTF-8, чтобы не было «кракозябр».
+
+    В cmd.exe кодировка Python по умолчанию — cp1251, а сообщения и логи
+    содержат кириллицу. В «Запустить табло.bat» консоль переведена в UTF-8
+    (`chcp 65001`), поэтому Python тоже должен писать в UTF-8, иначе
+    кириллица в stderr превращается в «??».
+
+    Если переключить не удалось (старая консоль, перенаправление в файл),
+    просто продолжаем — это не критично.
+    """
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, ValueError, OSError):
+            pass
+
+
 def main() -> None:
+    _force_utf8_console()
     # Лог в файл рядом с базой — чтобы можно было диагностировать проблемы
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     logging.basicConfig(
