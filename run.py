@@ -41,9 +41,9 @@ def _force_utf8_console() -> None:
     """Консоль Windows: переключаем вывод на UTF-8, чтобы не было «кракозябр».
 
     В cmd.exe кодировка Python по умолчанию — cp1251, а сообщения и логи
-    содержат кириллицу. В «Запустить табло.bat» консоль переведена в UTF-8
-    (`chcp 65001`), поэтому Python тоже должен писать в UTF-8, иначе
-    кириллица в stderr превращается в «??».
+    содержат кириллицу. Поэтому здесь принудительно ставим UTF-8; в
+    «Запустить табло.bat» заданы те же переменные (PYTHONUTF8=1,
+    PYTHONIOENCODING=utf-8), чтобы совпадало и для дочерних процессов.
 
     Если переключить не удалось (старая консоль, перенаправление в файл),
     просто продолжаем — это не критично.
@@ -53,6 +53,48 @@ def _force_utf8_console() -> None:
             stream.reconfigure(encoding="utf-8", errors="replace")
         except (AttributeError, ValueError, OSError):
             pass
+
+
+def _lan_address() -> str | None:
+    """IP-адрес компьютера в локальной сети (для доступа с телефона).
+
+    Соединение по UDP с внешним адресом нужно только чтобы ОС выбрала
+    сетевой интерфейс — пакеты никуда не отправляются, интернет не нужен.
+    Возвращает None, если сети нет.
+    """
+    import socket
+
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        sock.connect(("8.8.8.8", 80))
+        ip = sock.getsockname()[0]
+        # 127.0.0.1 — значит, сетевого интерфейса нет
+        return None if ip.startswith("127.") else ip
+    except OSError:
+        return None
+    finally:
+        sock.close()
+
+
+def _print_access_addresses() -> None:
+    """Печатаем адреса панели и табло для компьютера и для телефона."""
+    base = f"http://127.0.0.1:{PORT}"
+    print()
+    print("=" * 56)
+    print("  Табло готово к работе")
+    print("=" * 56)
+    print(f"  На этом компьютере: {base}/admin")
+    lan = _lan_address()
+    if lan:
+        print(f"  Телефон / планшет:  http://{lan}:{PORT}/admin")
+        if HOST in ("0.0.0.0", ""):
+            print("  (телефон должен быть в той же сети Wi-Fi)")
+        else:
+            print(f"  Внимание: сервер слушает только {HOST} — с телефона не зайти.")
+    else:
+        print("  Телефон / планшет:  нет подключения к локальной сети")
+    print("=" * 56)
+    print()
 
 
 def main() -> None:
@@ -69,6 +111,7 @@ def main() -> None:
     )
 
     base = f"http://127.0.0.1:{PORT}"
+    _print_access_addresses()
     threading.Thread(
         target=_open_browser_when_ready,
         args=(f"{base}/admin", f"{base}/health"),

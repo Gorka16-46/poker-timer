@@ -40,28 +40,33 @@ class TestAverageStack:
 
 
 class TestPrizePool:
+    """Взносы и фонд считаются по счётчикам панели (игроки + ребаи)."""
+
     def test_prize_pool_equals_gross(self):
-        s = snap_with_players([10000, 10000, 10000], buyin=1000)
+        s = TournamentSnapshot(
+            settings=TournamentSettings(start_stack=10000, buyin=1000, start_players=3)
+        )
         fin = engine.financials(s)
         assert fin.total_buyins == 3
         assert fin.gross_pool == pytest.approx(3000)
         assert fin.prize_pool == pytest.approx(3000)
 
-    def test_buyins_count_includes_rebuys_and_addons(self):
-        s = snap_with_players([10000, 10000], buyin=1000)
-        engine.eliminate(s, 1)          # ребай возможен только с нулевым стеком
-        engine.rebuy(s, 1)
-        engine.addon(s, 2)
+    def test_buyins_count_players_and_rebuys(self):
+        # 2 игрока + 2 ребая = 4 взноса (аддоны отдельным счётчиком в фонд не входят)
+        s = TournamentSnapshot(
+            settings=TournamentSettings(start_stack=10000, buyin=1000, start_players=2)
+        )
+        s.rebuys = 2
         fin = engine.financials(s)
-        # У P1: 1 вход + 1 ребай = 2, у P2: 1 вход + 1 аддон = 2 → 4
         assert fin.total_buyins == 4
         assert fin.prize_pool == pytest.approx(4000)
 
-    def test_eliminated_players_still_count_buyins(self):
-        s = snap_with_players([10000, 10000, 10000], buyin=1000)
-        engine.eliminate(s, 1)
+    def test_buyins_do_not_depend_on_eliminations(self):
+        # Деньги не уходят из турнира: число игроков — это счётчик, а не «живые»
+        s = TournamentSnapshot(
+            settings=TournamentSettings(start_stack=10000, buyin=1000, start_players=3)
+        )
         fin = engine.financials(s)
-        # Деньги не уходят из турнира, даже если игрок выбыл
         assert fin.total_buyins == 3
 
     def test_financials_without_named_players(self):
@@ -114,8 +119,9 @@ class TestChipsInGame:
 
     def test_addons_from_named_players_not_double_counted(self):
         # Докупка поимённому игроку сама по себе НЕ меняет счётчик турнира:
-        # 2 входа × 10000, счётчик аддонов = 0
+        # счётчик аддонов = 0, значит «фишки в игре» = игроки × стартовый стек
         s = snap_with_players([10000, 10000])
+        s.settings.start_players = 2
         engine.addon(s, 1)                # стек игрока вырос до 20000
         assert s.addons == 0
         assert engine.chips_in_game(s) == 20000
@@ -123,6 +129,7 @@ class TestChipsInGame:
     def test_addon_counter_decoupled_from_player_stacks(self):
         # Руководитель увеличивает счётчик аддонов — только он и влияет
         s = snap_with_players([10000, 10000])
+        s.settings.start_players = 2
         s.addons = 2
         # 2 входа × 10000 + 2 аддона × 10000 = 40000
         assert engine.chips_in_game(s) == 40000
@@ -156,10 +163,11 @@ class TestChipsInGame:
         assert state["stats"]["chips_in_game"] == 80000
         assert state["stats"]["active_players"] == 6
 
-    def test_players_count_prefers_named_list(self):
+    def test_players_count_ignores_legacy_named_list(self):
+        # Счётчик из панели — главный; оставшийся поимённый список не влияет
         s = snap_with_players([10000, 10000, 10000])
         s.settings.start_players = 99
-        assert engine.players_count(s) == 3
+        assert engine.players_count(s) == 99
 
 
 class TestPlayerActions:
@@ -238,8 +246,10 @@ class TestRebuyAddonSizes:
     def test_financials_count_only_buyins_not_chips(self):
         # Размер ребая не влияет на деньги: считается один взнос за ребай
         s = snap_with_players([0], buyin=1000)
+        s.settings.start_players = 1
         s.settings.rebuy_chips = 50000
         engine.rebuy(s, 1)
+        s.rebuys = 1
         fin = engine.financials(s)
         assert fin.total_buyins == 2
         assert fin.prize_pool == pytest.approx(2000)
@@ -269,6 +279,7 @@ class TestRebuyAddonSizes:
 class TestBuildState:
     def test_build_state_contains_computed_fields(self):
         s = snap_with_players([10000, 10000])
+        s.settings.start_players = 2
         state = engine.build_state(s)
         assert "stats" in state
         assert state["stats"]["active_players"] == 2
