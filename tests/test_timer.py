@@ -187,6 +187,54 @@ class TestManagerCountersAndPresets:
         assert await mgr2.list_presets() == []
 
     @pytest.mark.asyncio
+    async def test_addons_counter_affects_chips_in_game(self, tmp_path):
+        from app.manager import TournamentManager
+        from app.storage import Storage
+
+        mgr = TournamentManager(Storage(str(tmp_path / "test.db")))
+        await mgr.init()
+        await mgr.update_settings({"start_stack": 10000, "addon_chips": 5000})
+        state = await mgr.set_players_count(4)
+        base = state["stats"]["chips_in_game"]   # 4 × 10000
+
+        state = await mgr.adjust_addons(2)
+        assert state["stats"]["addons"] == 2
+        assert state["stats"]["chips_in_game"] == base + 2 * 5000
+
+        # В минус не уходит
+        state = await mgr.adjust_addons(-5)
+        assert state["stats"]["addons"] == 0
+
+        # Ручная установка значения
+        state = await mgr.set_addons(3)
+        assert state["stats"]["addons"] == 3
+
+    @pytest.mark.asyncio
+    async def test_set_players_count_any_value(self, tmp_path):
+        # Значение не залипает на стартовом: можно поставить любое
+        from app.manager import TournamentManager
+        from app.storage import Storage
+
+        mgr = TournamentManager(Storage(str(tmp_path / "test.db")))
+        await mgr.init()
+        for value in (7, 12, 3, 0, 18):
+            state = await mgr.set_players_count(value)
+            assert state["stats"]["active_players"] == value
+
+    @pytest.mark.asyncio
+    async def test_reset_zeroes_rebuys_and_addons(self, tmp_path):
+        from app.manager import TournamentManager
+        from app.storage import Storage
+
+        mgr = TournamentManager(Storage(str(tmp_path / "test.db")))
+        await mgr.init()
+        await mgr.adjust_rebuys(2)
+        await mgr.adjust_addons(3)
+        state = await mgr.reset_tournament(clear_players=False)
+        assert state["stats"]["rebuys"] == 0
+        assert state["stats"]["addons"] == 0
+
+    @pytest.mark.asyncio
     async def test_save_preset_requires_name(self, tmp_path):
         from app.manager import TournamentManager
         from app.storage import Storage

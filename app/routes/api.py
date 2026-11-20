@@ -281,6 +281,16 @@ async def update_rebuys(request: Request, payload: RebuysPayload) -> ActionRespo
     return ActionResponse(detail="Ребаи обновлены", snapshot=state)
 
 
+@router.post("/addons")
+async def update_addons(request: Request, payload: RebuysPayload) -> ActionResponse:
+    mgr = manager(request)
+    if payload.value is not None:
+        state = await mgr.set_addons(payload.value)
+    else:
+        state = await mgr.adjust_addons(payload.delta or 0)
+    return ActionResponse(detail="Аддоны обновлены", snapshot=state)
+
+
 # --------------------------------------------------------------------------- #
 # Пользовательские пресеты структуры (сохраняются между сессиями)
 # --------------------------------------------------------------------------- #

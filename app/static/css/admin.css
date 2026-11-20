@@ -119,6 +119,20 @@
   font-family: var(--font-numeric);
   font-size: 1.4rem;
   font-weight: 700;
+  /* Убираем встроенные стрелки числового поля (Chrome, Firefox, Edge) */
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+.counter-input::-webkit-outer-spin-button,
+.counter-input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  appearance: none;
+  margin: 0;
+}
+/* Подпись под счётчиком: сдвиг вниз от кнопок, чтобы не наезжала на них */
+.counter-hint {
+  margin: 0.75rem 0 0 0;
+  line-height: 1.3;
 }
 .counter-controls .mini-btn { font-size: 1rem; padding: 0.5rem 0.75rem; }
 .stats-mini-wide { margin-top: 0.5rem; }

@@ -56,10 +56,12 @@
         <div class="counter-block">
           <div class="caption">Игроков за столами</div>
           <div class="counter-controls">
-            <button class="mini-btn" id="playersMinus" title="Минус один">−</button>
-            <input class="input counter-input" id="playersCount" type="number" min="0" value="9">
-            <button class="mini-btn" id="playersPlus" title="Плюс один">+</button>
+            <button class="mini-btn" id="playersMinus" type="button" title="Минус один">−</button>
+            <input class="input counter-input" id="playersCount" type="number"
+                   inputmode="numeric" step="1" min="0" value="9" autocomplete="off">
+            <button class="mini-btn" id="playersPlus" type="button" title="Плюс один">+</button>
           </div>
+          <div class="muted field-hint" id="playersCountMeta">В среднем на игрока: —</div>
         </div>
       </div>
 
@@ -67,11 +69,25 @@
         <div class="counter-block">
           <div class="caption">Ребаи</div>
           <div class="counter-controls">
-            <button class="mini-btn" id="rebuysMinus" title="Минус один">−</button>
-            <input class="input counter-input" id="rebuysCount" type="number" min="0" value="0">
-            <button class="mini-btn" id="rebuysPlus" title="Плюс один">+</button>
+            <button class="mini-btn" id="rebuysMinus" type="button" title="Минус один">−</button>
+            <input class="input counter-input" id="rebuysCount" type="number"
+                   inputmode="numeric" step="1" min="0" value="0" autocomplete="off">
+            <button class="mini-btn" id="rebuysPlus" type="button" title="Плюс один">+</button>
           </div>
-          <div class="muted field-hint" id="rebuysHint">Размер ребая: —</div>
+          <div class="muted field-hint counter-hint" id="rebuysHint">Размер ребая: —</div>
+        </div>
+      </div>
+
+      <div class="counter-row">
+        <div class="counter-block">
+          <div class="caption">Аддоны</div>
+          <div class="counter-controls">
+            <button class="mini-btn" id="addonsMinus" type="button" title="Минус один">−</button>
+            <input class="input counter-input" id="addonsCount" type="number"
+                   inputmode="numeric" step="1" min="0" value="0" autocomplete="off">
+            <button class="mini-btn" id="addonsPlus" type="button" title="Плюс один">+</button>
+          </div>
+          <div class="muted field-hint counter-hint" id="addonsHint">Размер аддона: —</div>
         </div>
       </div>
 
@@ -79,6 +95,7 @@
         <span>Игроков: <b id="sActive">0</b></span>
         <span>Средний стек: <b id="sAverage">0</b></span>
         <span>Ребаи: <b id="sRebuys">0</b></span>
+        <span>Аддоны: <b id="sAddons">0</b></span>
         <span>Фишек в игре: <b id="sChipsInGame">0</b></span>
         <span>Фонд: <b id="sPrize">0</b></span>
       </div>

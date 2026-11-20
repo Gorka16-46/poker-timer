@@ -114,6 +114,8 @@ class TournamentSnapshot(BaseModel):
     # Счётчик ребаев турнира (вводится организатором вручную, кнопки +/−).
     # Влияет на «фишки в игре»: players_count × start_stack + rebuys × rebuy_chips.
     rebuys: int = 0
+    # Счётчик аддонов турнира. Влияет на «фишки в игре»: addons × addon_chips.
+    addons: int = 0
     # Актуальное «серверное время» — по нему клиент вычисляет смещение часов
     server_time: float = Field(default_factory=time.time)
 

@@ -316,6 +316,17 @@ class TournamentManager:
             self._snapshot.rebuys = max(0, int(value))
         return await self._commit("settings")
 
+    async def adjust_addons(self, delta: int) -> dict:
+        """Изменить счётчик аддонов турнира. Влияет на «фишки в игре»."""
+        async with self._lock:
+            self._snapshot.addons = max(0, int(self._snapshot.addons or 0) + int(delta))
+        return await self._commit("settings")
+
+    async def set_addons(self, value: int) -> dict:
+        async with self._lock:
+            self._snapshot.addons = max(0, int(value))
+        return await self._commit("settings")
+
     # ------------------------------------------------------------------ #
     # Пользовательские пресеты структуры (сохраняются между сессиями)
     # ------------------------------------------------------------------ #
@@ -398,6 +409,7 @@ class TournamentManager:
             )
             self._snapshot.info.started_at = None
             self._snapshot.rebuys = 0
+            self._snapshot.addons = 0
             if clear_players:
                 self._snapshot.players = []
         return await self._commit("state")

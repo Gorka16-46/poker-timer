@@ -102,11 +102,39 @@ class TestChipsInGame:
         assert engine.chips_in_game(s) == 90000 + 2 * 5000
 
     def test_addons_add_addon_size(self):
-        s = snap_with_players([10000, 10000])
-        s.settings.addon_chips = 15000
-        engine.addon(s, 1)
+        # Аддон считается как счётчик турнира × размер аддона
+        s = TournamentSnapshot(
+            settings=TournamentSettings(
+                start_stack=10000, start_players=2, addon_chips=15000
+            )
+        )
+        s.addons = 1
         # 2 × 10000 (входы) + 1 × 15000 (аддон)
         assert engine.chips_in_game(s) == 35000
+
+    def test_addons_from_named_players_not_double_counted(self):
+        # Докупка поимённому игроку сама по себе НЕ меняет счётчик турнира:
+        # 2 входа × 10000, счётчик аддонов = 0
+        s = snap_with_players([10000, 10000])
+        engine.addon(s, 1)                # стек игрока вырос до 20000
+        assert s.addons == 0
+        assert engine.chips_in_game(s) == 20000
+
+    def test_addon_counter_decoupled_from_player_stacks(self):
+        # Руководитель увеличивает счётчик аддонов — только он и влияет
+        s = snap_with_players([10000, 10000])
+        s.addons = 2
+        # 2 входа × 10000 + 2 аддона × 10000 = 40000
+        assert engine.chips_in_game(s) == 40000
+
+    def test_counter_adjustments_never_negative(self):
+        s = TournamentSnapshot(
+            settings=TournamentSettings(start_stack=10000, start_players=3)
+        )
+        s.rebuys = 0
+        s.addons = 0
+        # Анте и аддоны — счётчики, отрицательных значений быть не может
+        assert engine.chips_in_game(s) == 30000
 
     def test_ante_does_not_change_chips_in_game(self):
         # Анте перекладывается из стека и новых фишек не создаёт

@@ -16,10 +16,15 @@
     playersCount: document.getElementById("playersCount"),
     playersPlus: document.getElementById("playersPlus"),
     playersMinus: document.getElementById("playersMinus"),
+    playersCountMeta: document.getElementById("playersCountMeta"),
     rebuysCount: document.getElementById("rebuysCount"),
     rebuysPlus: document.getElementById("rebuysPlus"),
     rebuysMinus: document.getElementById("rebuysMinus"),
     rebuysHint: document.getElementById("rebuysHint"),
+    addonsCount: document.getElementById("addonsCount"),
+    addonsPlus: document.getElementById("addonsPlus"),
+    addonsMinus: document.getElementById("addonsMinus"),
+    addonsHint: document.getElementById("addonsHint"),
     settingsForm: document.getElementById("settingsForm"),
     savePresetForm: document.getElementById("savePresetForm"),
     userPresets: document.getElementById("userPresets"),
@@ -36,6 +41,7 @@
     sAverage: document.getElementById("sAverage"),
     sRebuys: document.getElementById("sRebuys"),
     sChipsInGame: document.getElementById("sChipsInGame"),
+    sAddons: document.getElementById("sAddons"),
     sPrize: document.getElementById("sPrize"),
   };
 
@@ -76,6 +82,7 @@
     el.sAverage.textContent = formatNumber(s.average_stack);
     el.sRebuys.textContent = formatNumber(s.rebuys);
     el.sChipsInGame.textContent = formatNumber(s.chips_in_game);
+    el.sAddons.textContent = formatNumber(s.addons);
     el.sPrize.textContent = formatNumber(Math.round(s.prize_pool));
 
     renderPlayers();
@@ -84,23 +91,47 @@
     if (!draftDirty) renderLevels();
   }
 
-  // ---------- Участники: количество игроков и счётчик ребаев ----------
+  // ---------- Участники: количество игроков, ребаи, аддоны ----------
+  // Поле ввода не перетираем, пока в нём курсор и пользователь что-то набрал:
+  // иначе серверные обновления состояния «затирают» значение при вводе.
+  function shouldSkipSync(input) {
+    return document.activeElement === input && input.dataset.dirty === "true";
+  }
+
+  function markDirty(input) {
+    input.dataset.dirty = "true";
+    input.addEventListener("blur", () => { input.dataset.dirty = "false"; }, { once: true });
+  }
+
   function renderCounters() {
     if (!state) return;
-    // Не перетираем поле, пока пользователь его редактирует
-    if (document.activeElement !== el.playersCount) {
+    if (!shouldSkipSync(el.playersCount)) {
       el.playersCount.value = state.stats.active_players;
+      el.playersCount.dataset.dirty = "false";
     }
-    if (document.activeElement !== el.rebuysCount) {
+    if (!shouldSkipSync(el.rebuysCount)) {
       el.rebuysCount.value = state.stats.rebuys;
+      el.rebuysCount.dataset.dirty = "false";
     }
-    const rebuySize = (state.chips && state.chips.rebuy) ?? state.settings.start_stack;
+    if (!shouldSkipSync(el.addonsCount)) {
+      el.addonsCount.value = state.stats.addons;
+      el.addonsCount.dataset.dirty = "false";
+    }
+    const chips = state.chips || {};
+    const rebuySize = chips.rebuy ?? state.settings.start_stack;
+    const addonSize = chips.addon ?? state.settings.start_stack;
     el.rebuysHint.textContent = `Размер ребая: ${formatNumber(rebuySize)} фишек`;
+    el.addonsHint.textContent = `Размер аддона: ${formatNumber(addonSize)} фишек`;
+    if (el.playersCountMeta) {
+      el.playersCountMeta.textContent =
+        `В среднем на игрока: ${formatNumber(state.stats.average_stack)} фишек`;
+    }
   }
 
   async function setPlayersCount(count) {
+    const value = Math.max(0, Math.floor(Number(count) || 0));
     try {
-      const res = await api("/api/players-count", "POST", { count: Math.max(0, Number(count) || 0) });
+      const res = await api("/api/players-count", "POST", { count: value });
       if (res.snapshot) { state = res.snapshot; render(); }
     } catch (e) { showToast("Ошибка: " + e.message); }
   }
@@ -113,17 +144,51 @@
     } catch (e) { showToast("Ошибка: " + e.message); }
   }
 
-  el.playersPlus.addEventListener("click", () =>
-    setPlayersCount((Number(el.playersCount.value) || 0) + 1));
-  el.playersMinus.addEventListener("click", () =>
-    setPlayersCount((Number(el.playersCount.value) || 0) - 1));
-  el.playersCount.addEventListener("change", () =>
-    setPlayersCount(el.playersCount.value));
+  async function changeAddons(delta) {
+    try {
+      const res = await api("/api/addons", "POST", { delta });
+      if (res.snapshot) { state = res.snapshot; render(); }
+      showToast(delta > 0 ? "Аддон +1" : "Аддон −1");
+    } catch (e) { showToast("Ошибка: " + e.message); }
+  }
+
+  // Игроки: кнопки важнее поля — берём значение из поля, а не из состояния
+  el.playersPlus.addEventListener("click", async () => {
+    const current = Number(el.playersCount.value) || 0;
+    await setPlayersCount(current + 1);
+  });
+  el.playersMinus.addEventListener("click", async () => {
+    const current = Number(el.playersCount.value) || 0;
+    await setPlayersCount(current - 1);
+  });
+  el.playersCount.addEventListener("input", () => markDirty(el.playersCount));
+  el.playersCount.addEventListener("change", () => {
+    el.playersCount.dataset.dirty = "false";
+    setPlayersCount(el.playersCount.value);
+  });
+
   el.rebuysPlus.addEventListener("click", () => changeRebuys(1));
   el.rebuysMinus.addEventListener("click", () => changeRebuys(-1));
+  el.rebuysCount.addEventListener("input", () => markDirty(el.rebuysCount));
   el.rebuysCount.addEventListener("change", async () => {
+    el.rebuysCount.dataset.dirty = "false";
     try {
-      const res = await api("/api/rebuys", "POST", { value: Math.max(0, Number(el.rebuysCount.value) || 0) });
+      const res = await api("/api/rebuys", "POST", {
+        value: Math.max(0, Number(el.rebuysCount.value) || 0),
+      });
+      if (res.snapshot) { state = res.snapshot; render(); }
+    } catch (e) { showToast("Ошибка: " + e.message); }
+  });
+
+  el.addonsPlus.addEventListener("click", () => changeAddons(1));
+  el.addonsMinus.addEventListener("click", () => changeAddons(-1));
+  el.addonsCount.addEventListener("input", () => markDirty(el.addonsCount));
+  el.addonsCount.addEventListener("change", async () => {
+    el.addonsCount.dataset.dirty = "false";
+    try {
+      const res = await api("/api/addons", "POST", {
+        value: Math.max(0, Number(el.addonsCount.value) || 0),
+      });
       if (res.snapshot) { state = res.snapshot; render(); }
     } catch (e) { showToast("Ошибка: " + e.message); }
   });

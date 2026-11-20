@@ -250,6 +250,13 @@ def total_rebuys(snapshot: TournamentSnapshot) -> int:
     return manual + from_players
 
 
+def total_addons(snapshot: TournamentSnapshot) -> int:
+    """Всего аддонов в турнире: ручной счётчик + аддоны из поимённого списка."""
+    manual = int(snapshot.addons or 0)
+    from_players = sum(p.addons for p in snapshot.players)
+    return manual + from_players
+
+
 def players_count(snapshot: TournamentSnapshot) -> int:
     """Сколько игроков за столами.
 
@@ -266,13 +273,18 @@ def chips_in_game(snapshot: TournamentSnapshot) -> int:
 
     ``игроки × стартовый стек + ребаи × размер ребая + аддоны × размер аддона``
 
+    Ребаи и аддоны берутся из счётчиков турнира (кнопки +/− в панели).
+    Именно они увеличивают число фишек в игре — поэтому при докупке через
+    поимённого игрока счётчик нужно увеличивать вручную, иначе цифра
+    останется прежней.
+
     Анте в формулу не входит: она перекладывается из стека в пот и не создаёт
     новых фишек. При вылете игрока число не уменьшается — фишки уходят другому.
     """
     players = players_count(snapshot)
     entries = players * snapshot.settings.start_stack
     rebuys = int(snapshot.rebuys or 0) * rebuy_chips(snapshot)
-    addons = sum(p.addons for p in snapshot.players) * addon_chips(snapshot)
+    addons = int(snapshot.addons or 0) * addon_chips(snapshot)
     return entries + rebuys + addons
 
 
@@ -448,6 +460,7 @@ def build_state(snapshot: TournamentSnapshot, now: float | None = None) -> dict:
                 if players_count(snapshot) else 0
             ),
             "rebuys": total_rebuys(snapshot),
+            "addons": total_addons(snapshot),
             "total_buyins": fin.total_buyins,
             "gross_pool": round(fin.gross_pool, 2),
             "prize_pool": round(fin.prize_pool, 2),
