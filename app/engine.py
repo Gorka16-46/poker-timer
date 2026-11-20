@@ -1,0 +1,379 @@
+"""Чистая доменная логика турнира: таймер, стеки, призовой фонд.
+
+
+Здесь нет никакого I/O и asyncio — только функции, которые легко тестировать.
+Менеджер (`manager.py`) оборачивает эти функции мьютексом и сохраняет результат.
+
+Главный принцип таймера: в состоянии хранится «остаток, зафиксированный при
+паузе» + «момент старта отсчёта» (unix-время). Текущий остаток вычисляется
+как разница — поэтому клиенты всегда видят одно и то же и нет накопления
+ошибки при тиках.
+"""
+
+from __future__ import annotations
+
+import time
+from dataclasses import dataclass
+
+from .models import Level, LevelType, Player, TimerState, TournamentSnapshot
+
+MS_IN_MIN = 60_000
+
+
+# --------------------------------------------------------------------------- #
+# Таймер
+# --------------------------------------------------------------------------- #
+def remaining_ms(timer: TimerState, now: float | None = None) -> int:
+    """Сколько миллисекунд осталось до конца текущего уровня."""
+    now = time.time() if now is None else now
+    if timer.is_running and timer.running_since is not None:
+        elapsed = (now - timer.running_since) * 1000.0
+        return max(0, int(timer.remaining_ms_at_pause - elapsed))
+    return max(0, int(timer.remaining_ms_at_pause))
+
+
+def current_level(snapshot: TournamentSnapshot) -> Level | None:
+    if not snapshot.levels:
+        return None
+    idx = min(snapshot.timer.level_index, len(snapshot.levels) - 1)
+    return snapshot.levels[idx]
+
+
+def current_level_number(snapshot: TournamentSnapshot) -> int:
+    """Сквозной номер уровня, не считая перерывов (для отображения)."""
+    count = 0
+    for i, lvl in enumerate(snapshot.levels):
+        if lvl.type == LevelType.REGULAR:
+            count += 1
+        if i == snapshot.timer.level_index:
+            return count
+    return count
+
+
+def level_duration_ms(snapshot: TournamentSnapshot, index: int) -> int:
+    if not snapshot.levels:
+        return 0
+    if index < 0 or index >= len(snapshot.levels):
+        index = max(0, min(index, len(snapshot.levels) - 1))
+    return snapshot.levels[index].duration_min * MS_IN_MIN
+
+
+def start_timer(snapshot: TournamentSnapshot, now: float | None = None) -> None:
+    """Старт/возобновление отсчёта."""
+    now = time.time() if now is None else now
+    if snapshot.timer.is_running:
+        return
+    snapshot.timer.is_running = True
+    snapshot.timer.running_since = now
+    if snapshot.info.started_at is None:
+        snapshot.info.started_at = now
+
+
+def pause_timer(snapshot: TournamentSnapshot, now: float | None = None) -> None:
+    """Пауза: фиксируем остаток, чтобы потом продолжить с того же места."""
+    now = time.time() if now is None else now
+    if not snapshot.timer.is_running:
+        return
+    snapshot.timer.remaining_ms_at_pause = remaining_ms(snapshot.timer, now)
+    snapshot.timer.is_running = False
+    snapshot.timer.running_since = None
+
+
+def stop_timer(snapshot: TournamentSnapshot) -> None:
+    """Стоп: таймер останавливается и текущий уровень сбрасывается в начале."""
+    snapshot.timer.is_running = False
+    snapshot.timer.running_since = None
+    snapshot.timer.remaining_ms_at_pause = level_duration_ms(
+        snapshot, snapshot.timer.level_index
+    )
+    snapshot.timer.level_finished = False
+
+
+def goto_level(
+    snapshot: TournamentSnapshot,
+    index: int,
+    now: float | None = None,
+    carry_ms: int = 0,
+) -> None:
+    """Ручной переход на уровень по индексу (с сохранением статуса running).
+
+    `carry_ms` — сколько миллисекунд уже «перебрано» сверх начала уровня.
+    Используется тикером при проматывании нескольких уровней, чтобы время
+    не сбрасывалось и клиенты видели корректный остаток.
+    """
+    now = time.time() if now is None else now
+    if not snapshot.levels:
+        return
+    index = max(0, min(index, len(snapshot.levels) - 1))
+    snapshot.timer.level_index = index
+    snapshot.timer.remaining_ms_at_pause = max(
+        0, level_duration_ms(snapshot, index) - carry_ms
+    )
+    snapshot.timer.level_finished = False
+    if snapshot.timer.is_running:
+        snapshot.timer.running_since = now
+
+
+def next_level(
+    snapshot: TournamentSnapshot, now: float | None = None, carry_ms: int = 0
+) -> bool:
+    """Переход на следующий уровень. Возвращает False, если турнир закончился."""
+    if snapshot.timer.level_index + 1 >= len(snapshot.levels):
+        # Последний уровень закончился — останавливаем таймер на нуле
+        snapshot.timer.is_running = False
+        snapshot.timer.running_since = None
+        snapshot.timer.remaining_ms_at_pause = 0
+        snapshot.timer.level_finished = True
+        return False
+    goto_level(snapshot, snapshot.timer.level_index + 1, now, carry_ms=carry_ms)
+    return True
+
+
+def prev_level(snapshot: TournamentSnapshot, now: float | None = None) -> bool:
+    if snapshot.timer.level_index <= 0:
+        goto_level(snapshot, 0, now)
+        return False
+    goto_level(snapshot, snapshot.timer.level_index - 1, now)
+    return True
+
+
+def adjust_time(snapshot: TournamentSnapshot, delta_min: int, now: float | None = None) -> None:
+    """«+1 минута» / «−1 минута»: правим остаток с клампом в [0, duration].
+
+    Если таймер запущен — пересчитываем базу, чтобы не сломать отсчёт.
+    """
+    now = time.time() if now is None else now
+    duration_ms = level_duration_ms(snapshot, snapshot.timer.level_index)
+    new_remaining = remaining_ms(snapshot.timer, now) + delta_min * MS_IN_MIN
+    new_remaining = max(0, min(new_remaining, duration_ms))
+    snapshot.timer.remaining_ms_at_pause = new_remaining
+    if snapshot.timer.is_running:
+        snapshot.timer.running_since = now
+
+
+def tick(snapshot: TournamentSnapshot, now: float | None = None) -> bool:
+    """Продвинуть таймер на текущий момент.
+
+    Возвращает True, если произошла смена уровня (для запуска звука у клиентов).
+    Переход может «проматывать» несколько уровней, если сервер долго стоял.
+    """
+    now = time.time() if now is None else now
+    if not snapshot.timer.is_running:
+        return False
+    if not snapshot.levels:
+        return False
+
+    changed = False
+    # Проматываем уровни, пока остаток <= 0 и есть куда идти.
+    guard = 0
+    while True:
+        overrun = remaining_ms(snapshot.timer, now)
+        if overrun > 0:
+            break
+        guard += 1
+        if guard > 10_000:  # защита от бесконечного цикла при странных данных
+            break
+        # Запоминаем «перебор» (насколько просрочен текущий уровень),
+        # чтобы перенести его на следующий уровень — иначе при долгом
+        # простое сервера проматывался бы только один уровень.
+        carry = -overrun
+        moved = next_level(snapshot, now, carry_ms=carry)
+        changed = True
+        if not moved:
+            # Последний уровень завершён — останавливаемся на нуле
+            snapshot.timer.is_running = False
+            snapshot.timer.running_since = None
+            snapshot.timer.remaining_ms_at_pause = 0
+            snapshot.timer.level_finished = True
+            break
+        # Остаток следующего уровня уже выставлен с учётом «перебора»;
+        # повторяем проверку, чтобы проматывать столько уровней, сколько нужно.
+    return changed
+
+
+def warning_active(snapshot: TournamentSnapshot, now: float | None = None, threshold: int = 10) -> bool:
+    """Идёт ли последние `threshold` секунд уровня (для мигания)."""
+    if not snapshot.timer.is_running:
+        return False
+    rem = remaining_ms(snapshot.timer, now)
+    return 0 < rem <= threshold * 1000
+
+
+# --------------------------------------------------------------------------- #
+# Игроки и финансы
+# --------------------------------------------------------------------------- #
+def active_players(snapshot: TournamentSnapshot) -> list[Player]:
+    return [p for p in snapshot.players if not p.eliminated]
+
+
+def chips_in_play(snapshot: TournamentSnapshot) -> int:
+    """Суммарный стек активных игроков (выбывшие не считаются)."""
+    return sum(p.stack for p in active_players(snapshot))
+
+
+def average_stack(snapshot: TournamentSnapshot) -> float:
+    act = active_players(snapshot)
+    if not act:
+        return 0.0
+    return chips_in_play(snapshot) / len(act)
+
+
+@dataclass
+class Financials:
+    total_buyins: int
+    gross_pool: float
+    org_fee: float
+    prize_pool: float
+    cash_deduction: float
+    paid_places: int
+
+
+def financials(snapshot: TournamentSnapshot) -> Financials:
+    """Расчёт призового фонда.
+
+    Формула из ТЗ: взнос × (входы + ребаи + аддоны) − касса,
+    плюс процент организатора задаётся управляющим.
+    """
+    s = snapshot.settings
+    total_buyins = sum(p.total_buyins for p in snapshot.players)
+    gross = s.buyin * total_buyins
+    org_fee = gross * (s.org_percent / 100.0)
+    prize = max(0.0, gross - org_fee - s.cash_deduction)
+    paid = max(1, len(active_players(snapshot)) // 5 + 1)
+    return Financials(
+        total_buyins=total_buyins,
+        gross_pool=gross,
+        org_fee=org_fee,
+        prize_pool=prize,
+        cash_deduction=s.cash_deduction,
+        paid_places=paid,
+    )
+
+
+def total_rebuys(snapshot: TournamentSnapshot) -> int:
+    return sum(p.rebuys for p in snapshot.players)
+
+
+def next_break_info(
+    snapshot: TournamentSnapshot, now: float | None = None
+) -> dict[str, object] | None:
+    """Когда следующий перерыв: имя, через сколько уровней, остаток до него в мс."""
+    now = time.time() if now is None else now
+    if not snapshot.levels:
+        return None
+    levels_between = 0
+    total_ms = remaining_ms(snapshot.timer, now)
+    for i in range(snapshot.timer.level_index + 1, len(snapshot.levels)):
+        lvl = snapshot.levels[i]
+        if lvl.type == LevelType.BREAK:
+            # учитываем пройденные уровни до перерыва
+            levels_before = sum(
+                1
+                for j in range(snapshot.timer.level_index + 1, i)
+                if snapshot.levels[j].type == LevelType.REGULAR
+            )
+            return {
+                "name": lvl.display_name(),
+                "levels_away": levels_before + 1,
+                "ms_until": total_ms + sum(
+                    snapshot.levels[j].duration_min * MS_IN_MIN
+                    for j in range(snapshot.timer.level_index + 1, i)
+                ),
+            }
+        levels_between += 1
+    return None
+
+
+# --------------------------------------------------------------------------- #
+# Игроки: действия
+# --------------------------------------------------------------------------- #
+def add_player(snapshot: TournamentSnapshot, name: str, seat: int | None = None) -> Player:
+    new_id = max((p.id for p in snapshot.players), default=0) + 1
+    player = Player(
+        id=new_id,
+        name=name.strip() or f"Игрок {new_id}",
+        seat=seat,
+        stack=snapshot.settings.start_stack,
+        entries=1,
+    )
+    snapshot.players.append(player)
+    return player
+
+
+def rebuy(snapshot: TournamentSnapshot, player_id: int) -> Player | None:
+    p = snapshot.find_player(player_id)
+    if p is None:
+        return None
+    p.rebuys += 1
+    p.stack = snapshot.settings.start_stack
+    p.eliminated = False
+    return p
+
+
+def addon(snapshot: TournamentSnapshot, player_id: int) -> Player | None:
+    p = snapshot.find_player(player_id)
+    if p is None:
+        return None
+    p.addons += 1
+    p.stack += snapshot.settings.start_stack
+    p.eliminated = False
+    return p
+
+
+def eliminate(snapshot: TournamentSnapshot, player_id: int) -> Player | None:
+    p = snapshot.find_player(player_id)
+    if p is None:
+        return None
+    p.stack = 0
+    p.eliminated = True
+    return p
+
+
+# --------------------------------------------------------------------------- #
+# Публичный снапшот состояния (то, что уходит клиентам)
+# --------------------------------------------------------------------------- #
+def build_state(snapshot: TournamentSnapshot, now: float | None = None) -> dict:
+    """Собрать сериализуемое состояние с вычисленными полями.
+
+    Клиенты получают уже готовые числа (остаток, средний стек и т.д.),
+    чтобы фронтенд был максимально «тупым» и не расходился в расчётах.
+    """
+    now = time.time() if now is None else now
+    snapshot.server_time = now
+    lvl = current_level(snapshot)
+    fin = financials(snapshot)
+    rem = remaining_ms(snapshot.timer, now)
+    brk = next_break_info(snapshot, now)
+    return {
+        "info": snapshot.info.model_dump(),
+        "settings": snapshot.settings.model_dump(),
+        "levels": [lvl.model_dump() for lvl in snapshot.levels],
+        "players": [p.model_dump() for p in snapshot.players],
+        "timer": {
+            **snapshot.timer.model_dump(),
+            "remaining_ms": rem,
+            "remaining_s": rem // 1000,
+            "warning": warning_active(snapshot, now),
+            "duration_ms": level_duration_ms(snapshot, snapshot.timer.level_index),
+        },
+        "current": {
+            "index": snapshot.timer.level_index,
+            "number": current_level_number(snapshot),
+            "level": lvl.model_dump() if lvl else None,
+            "is_break": bool(lvl and lvl.is_break),
+            "display_name": lvl.display_name(current_level_number(snapshot)) if lvl else "—",
+        },
+        "stats": {
+            "active_players": len(active_players(snapshot)),
+            "chips_in_play": chips_in_play(snapshot),
+            "average_stack": round(average_stack(snapshot)),
+            "rebuys": total_rebuys(snapshot),
+            "total_buyins": fin.total_buyins,
+            "gross_pool": round(fin.gross_pool, 2),
+            "prize_pool": round(fin.prize_pool, 2),
+            "org_fee": round(fin.org_fee, 2),
+            "paid_places": fin.paid_places,
+        },
+        "next_break": brk,
+        "server_time": now,
+    }

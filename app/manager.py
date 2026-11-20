@@ -1,0 +1,329 @@
+"""Менеджер турнира: источник истины для всего приложения.
+
+Отвечает за:
+- хранение текущего снимка TournamentSnapshot,
+- серверный тикер (asyncio-таск), который двигает таймер и рассылает апдейты,
+- сериализацию мутаций через asyncio.Lock,
+- сохранение на диск после каждого изменения (SQLite),
+- рассылку состояния всем WebSocket-клиентам.
+
+Любой клиент видит одно и то же время уровня: клиенты только рисуют.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import time
+
+from . import engine
+from .config import TICK_INTERVAL
+from .generator import generate_structure
+from .models import (
+    Level,
+    Player,
+    TournamentSettings,
+    TournamentSnapshot,
+)
+from .presets import build_preset
+from .storage import Storage
+
+logger = logging.getLogger("poker.manager")
+
+
+class TournamentManager:
+    def __init__(self, storage: Storage) -> None:
+        self.storage = storage
+        self._snapshot: TournamentSnapshot = TournamentSnapshot()
+        self._lock = asyncio.Lock()
+        self._subscribers: set[asyncio.Queue] = set()
+        self._ticker: asyncio.Task | None = None
+        self._last_level_sound_index = -1
+
+    # ------------------------------------------------------------------ #
+    # Жизненный цикл
+    # ------------------------------------------------------------------ #
+    async def init(self) -> None:
+        await self.storage.init()
+        loaded = await self.storage.load()
+        if loaded is not None:
+            self._snapshot = loaded
+            logger.info("Состояние восстановлено из БД (%d уровней, %d игроков)",
+                        len(loaded.levels), len(loaded.players))
+        else:
+            # Первый запуск: дефолтный турнир с пресетом «Обычная»
+            self._snapshot = self._default_snapshot()
+
+        # Если сервер лежал, а таймер был запущен — «доводим» время до текущего.
+        if self._snapshot.timer.is_running:
+            self._advance_offline()
+
+        await self.storage.save(self._snapshot)
+
+    def _default_snapshot(self) -> TournamentSnapshot:
+        levels = build_preset("normal") or []
+        start_stack = 20000
+        return TournamentSnapshot(
+            info={"name": "Новый турнир", "start_stack": start_stack, "start_players": 9},
+            settings=TournamentSettings(start_stack=start_stack),
+            levels=levels,
+            timer={"remaining_ms_at_pause": levels[0].duration_min * 60_000 if levels else 0},
+        )
+
+    def _advance_offline(self) -> None:
+        """Учесть время, прошедшее без сервера (но не более 6 часов)."""
+        timer = self._snapshot.timer
+        if timer.running_since is None:
+            return
+        now = time.time()
+        elapsed = now - timer.running_since
+        if elapsed > 6 * 3600:
+            # Слишком долго — трактуем как «таймер остановлен на последнем уровне»
+            timer.running_since = now - (6 * 3600)
+        engine.tick(self._snapshot, now)
+        logger.info("Таймер продолжен после рестарта, прошло %.1f c", elapsed)
+
+    async def start_ticker(self) -> None:
+        if self._ticker is None or self._ticker.done():
+            self._ticker = asyncio.create_task(self._tick_loop(), name="poker-ticker")
+
+    async def stop_ticker(self) -> None:
+        if self._ticker:
+            self._ticker.cancel()
+            try:
+                await self._ticker
+            except asyncio.CancelledError:
+                pass
+            self._ticker = None
+
+    async def _tick_loop(self) -> None:
+        while True:
+            try:
+                await asyncio.sleep(TICK_INTERVAL)
+                async with self._lock:
+                    changed = engine.tick(self._snapshot)
+                    if changed:
+                        self._last_level_sound_index = self._snapshot.timer.level_index
+                        await self.storage.save(self._snapshot)
+                # Рассылаем апдейт таймера (даже без смены уровня — плавный рендер)
+                await self._broadcast({"type": "tick", "state": self.state()})
+                if changed:
+                    await self._broadcast(
+                        {
+                            "type": "level_changed",
+                            "state": self.state(),
+                            "silent": False,
+                        }
+                    )
+            except asyncio.CancelledError:
+                raise
+            except Exception:  # noqa: BLE001 - тикер не должен падать
+                logger.exception("Ошибка в тикере турнира")
+
+    # ------------------------------------------------------------------ #
+    # Подписки на изменения (WebSocket)
+    # ------------------------------------------------------------------ #
+    def subscribe(self) -> asyncio.Queue:
+        q: asyncio.Queue = asyncio.Queue(maxsize=20)
+        self._subscribers.add(q)
+        return q
+
+    def unsubscribe(self, q: asyncio.Queue) -> None:
+        self._subscribers.discard(q)
+
+    async def _broadcast(self, message: dict) -> None:
+        dead: list[asyncio.Queue] = []
+        for q in list(self._subscribers):
+            try:
+                q.put_nowait(message)
+            except asyncio.QueueFull:
+                # Медленный клиент: пропускаем апдейт, но не рвём соединение,
+                # у него всё равно есть полный resync по переподключению.
+                pass
+            except Exception:  # noqa: BLE001
+                dead.append(q)
+        for q in dead:
+            self._subscribers.discard(q)
+
+    # ------------------------------------------------------------------ #
+    # Состояние
+    # ------------------------------------------------------------------ #
+    def state(self) -> dict:
+        return engine.build_state(self._snapshot)
+
+    @property
+    def snapshot(self) -> TournamentSnapshot:
+        return self._snapshot
+
+    async def _commit(self, event_type: str = "state") -> dict:
+        """Сохранить и разослать актуальное состояние."""
+        await self.storage.save(self._snapshot)
+        data = self.state()
+        await self._broadcast({"type": event_type, "state": data})
+        return data
+
+    # ------------------------------------------------------------------ #
+    # Таймер
+    # ------------------------------------------------------------------ #
+    async def timer_start(self) -> dict:
+        async with self._lock:
+            engine.start_timer(self._snapshot)
+        return await self._commit("timer")
+
+    async def timer_pause(self) -> dict:
+        async with self._lock:
+            engine.pause_timer(self._snapshot)
+        return await self._commit("timer")
+
+    async def timer_stop(self) -> dict:
+        async with self._lock:
+            engine.stop_timer(self._snapshot)
+        return await self._commit("timer")
+
+    async def timer_next(self) -> dict:
+        async with self._lock:
+            engine.next_level(self._snapshot)
+        return await self._commit("level_changed")
+
+    async def timer_prev(self) -> dict:
+        async with self._lock:
+            engine.prev_level(self._snapshot)
+        return await self._commit("level_changed")
+
+    async def timer_adjust(self, delta_min: int) -> dict:
+        async with self._lock:
+            engine.adjust_time(self._snapshot, delta_min)
+        return await self._commit("timer")
+
+    async def timer_goto(self, index: int) -> dict:
+        async with self._lock:
+            engine.goto_level(self._snapshot, index)
+        return await self._commit("level_changed")
+
+    # ------------------------------------------------------------------ #
+    # Уровни
+    # ------------------------------------------------------------------ #
+    async def set_levels(self, levels: list[Level]) -> dict:
+        async with self._lock:
+            for i, lvl in enumerate(levels, start=1):
+                lvl.index = i
+            self._snapshot.levels = levels
+            # Приводим текущий уровень к валидному индексу
+            idx = min(self._snapshot.timer.level_index, max(0, len(levels) - 1))
+            engine.goto_level(self._snapshot, idx)
+            if not self._snapshot.timer.is_running:
+                self._snapshot.timer.remaining_ms_at_pause = engine.level_duration_ms(
+                    self._snapshot, idx
+                )
+        return await self._commit("levels")
+
+    async def apply_preset(self, preset_id: str) -> dict:
+        levels = build_preset(preset_id)
+        if levels is None:
+            raise ValueError(f"Неизвестный пресет: {preset_id}")
+        async with self._lock:
+            self._snapshot.levels = levels
+            self._snapshot.timer.level_index = 0
+            self._snapshot.timer.is_running = False
+            self._snapshot.timer.running_since = None
+            self._snapshot.timer.remaining_ms_at_pause = engine.level_duration_ms(
+                self._snapshot, 0
+            )
+        return await self._commit("levels")
+
+    async def generate(self, players: int, hours: float, start_stack: int,
+                       level_minutes: int) -> dict:
+        levels = generate_structure(players, hours, start_stack, level_minutes)
+        async with self._lock:
+            self._snapshot.levels = levels
+            self._snapshot.settings.start_stack = start_stack
+            self._snapshot.settings.start_players = players
+            self._snapshot.timer.level_index = 0
+            self._snapshot.timer.is_running = False
+            self._snapshot.timer.running_since = None
+            self._snapshot.timer.remaining_ms_at_pause = engine.level_duration_ms(
+                self._snapshot, 0
+            )
+        return await self._commit("levels")
+
+    # ------------------------------------------------------------------ #
+    # Игроки
+    # ------------------------------------------------------------------ #
+    async def add_player(self, name: str, seat: int | None = None) -> dict:
+        async with self._lock:
+            engine.add_player(self._snapshot, name, seat)
+        return await self._commit("players")
+
+    async def player_action(self, player_id: int, action: str) -> dict:
+        async with self._lock:
+            if action == "rebuy":
+                engine.rebuy(self._snapshot, player_id)
+            elif action == "addon":
+                engine.addon(self._snapshot, player_id)
+            elif action == "eliminate":
+                engine.eliminate(self._snapshot, player_id)
+            elif action == "revive":
+                p = self._snapshot.find_player(player_id)
+                if p:
+                    p.eliminated = False
+                    p.stack = self._snapshot.settings.start_stack
+            else:
+                raise ValueError(f"Неизвестное действие: {action}")
+        return await self._commit("players")
+
+    async def update_player(self, player_id: int, name: str | None,
+                            seat: int | None, stack: int | None) -> dict:
+        async with self._lock:
+            p = self._snapshot.find_player(player_id)
+            if p is None:
+                raise ValueError("Игрок не найден")
+            if name is not None:
+                p.name = name
+            if seat is not None:
+                p.seat = seat
+            if stack is not None:
+                p.stack = max(0, stack)
+                p.eliminated = p.stack == 0
+        return await self._commit("players")
+
+    async def delete_player(self, player_id: int) -> dict:
+        async with self._lock:
+            self._snapshot.players = [
+                p for p in self._snapshot.players if p.id != player_id
+            ]
+        return await self._commit("players")
+
+    # ------------------------------------------------------------------ #
+    # Настройки / турнир
+    # ------------------------------------------------------------------ #
+    async def update_settings(self, payload: dict) -> dict:
+        async with self._lock:
+            merged = self._snapshot.settings.model_dump()
+            merged.update({k: v for k, v in payload.items() if v is not None})
+            self._snapshot.settings = TournamentSettings(**merged)
+            if payload.get("name"):
+                self._snapshot.info.name = payload["name"]
+            if payload.get("start_stack") is not None:
+                self._snapshot.info.start_stack = int(payload["start_stack"])
+        return await self._commit("settings")
+
+    async def reset_tournament(self, clear_players: bool = True) -> dict:
+        async with self._lock:
+            self._snapshot.timer = self._snapshot.timer.model_copy(
+                update={
+                    "level_index": 0,
+                    "is_running": False,
+                    "running_since": None,
+                    "remaining_ms_at_pause": engine.level_duration_ms(self._snapshot, 0),
+                }
+            )
+            self._snapshot.info.started_at = None
+            if clear_players:
+                self._snapshot.players = []
+        return await self._commit("state")
+
+    # ------------------------------------------------------------------ #
+    # Утилиты
+    # ------------------------------------------------------------------ #
+    def players(self) -> list[Player]:
+        return self._snapshot.players

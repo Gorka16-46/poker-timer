@@ -1,0 +1,249 @@
+"""REST API для управления турниром.
+
+Все мутирующие эндпоинты вызывают методы TournamentManager, которые
+делают persist в SQLite и broadcast по WebSocket.
+"""
+
+from __future__ import annotations
+
+from fastapi import APIRouter, HTTPException, Request
+from pydantic import BaseModel
+
+from ..generator import generate_structure, analyse_structure
+from ..models import ActionResponse, GeneratorRequest, Level, LevelCreate
+from ..presets import build_preset, preset_list
+
+router = APIRouter(prefix="/api")
+
+
+def manager(request: Request):
+    """Достаём менеджер из app.state (создан в lifespan)."""
+    return request.app.state.manager
+
+
+# --------------------------------------------------------------------------- #
+# Состояние
+# --------------------------------------------------------------------------- #
+@router.get("/state")
+async def get_state(request: Request) -> dict:
+    return manager(request).state()
+
+
+@router.get("/presets")
+async def get_presets() -> list[dict]:
+    return preset_list()
+
+
+# --------------------------------------------------------------------------- #
+# Уровни
+# --------------------------------------------------------------------------- #
+class LevelsPayload(BaseModel):
+    levels: list[Level]
+
+
+@router.post("/levels")
+async def set_levels(request: Request, payload: LevelsPayload) -> ActionResponse:
+    state = await manager(request).set_levels(payload.levels)
+    return ActionResponse(detail="Структура сохранена", snapshot=state)
+
+
+@router.post("/levels/preview")
+async def preview_levels(payload: LevelsPayload) -> dict:
+    """Превью без сохранения (для редактора в админке)."""
+    return {"levels": [lvl.model_dump() for lvl in payload.levels]}
+
+
+class MovePayload(BaseModel):
+    index: int
+    direction: int  # -1 вверх, +1 вниз
+
+
+@router.post("/levels/move")
+async def move_level(request: Request, payload: MovePayload) -> ActionResponse:
+    mgr = manager(request)
+    levels = list(mgr.snapshot.levels)
+    i = payload.index
+    j = i + payload.direction
+    if 0 <= i < len(levels) and 0 <= j < len(levels):
+        levels[i], levels[j] = levels[j], levels[i]
+    state = await mgr.set_levels(levels)
+    return ActionResponse(detail="Порядок изменён", snapshot=state)
+
+
+@router.delete("/levels/{index}")
+async def delete_level(request: Request, index: int) -> ActionResponse:
+    mgr = manager(request)
+    levels = list(mgr.snapshot.levels)
+    if 0 <= index < len(levels):
+        levels.pop(index)
+    state = await mgr.set_levels(levels)
+    return ActionResponse(detail="Уровень удалён", snapshot=state)
+
+
+@router.post("/levels/add")
+async def add_level(request: Request, payload: LevelCreate | None = None) -> ActionResponse:
+    mgr = manager(request)
+    levels = list(mgr.snapshot.levels)
+    data = payload or LevelCreate()
+    levels.append(
+        Level(
+            index=len(levels) + 1,
+            duration_min=data.duration_min,
+            sb=data.sb,
+            bb=data.bb,
+            ante=data.ante,
+            type=data.type,
+            name=data.name,
+        )
+    )
+    state = await mgr.set_levels(levels)
+    return ActionResponse(detail="Уровень добавлен", snapshot=state)
+
+
+@router.post("/presets/{preset_id}")
+async def apply_preset(request: Request, preset_id: str) -> ActionResponse:
+    try:
+        state = await manager(request).apply_preset(preset_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return ActionResponse(detail="Пресет применён", snapshot=state)
+
+
+# --------------------------------------------------------------------------- #
+# Генератор
+# --------------------------------------------------------------------------- #
+@router.post("/generate")
+async def generate(request: Request, payload: GeneratorRequest) -> ActionResponse:
+    state = await manager(request).generate(
+        payload.players, payload.hours, payload.start_stack, payload.level_minutes
+    )
+    return ActionResponse(detail="Структура сгенерирована", snapshot=state)
+
+
+@router.post("/generate/preview")
+async def generate_preview(payload: GeneratorRequest) -> dict:
+    levels = generate_structure(
+        payload.players, payload.hours, payload.start_stack, payload.level_minutes
+    )
+    return {
+        "levels": [lvl.model_dump() for lvl in levels],
+        "analysis": analyse_structure(levels, payload.players, payload.start_stack),
+    }
+
+
+# --------------------------------------------------------------------------- #
+# Таймер
+# --------------------------------------------------------------------------- #
+@router.post("/timer/{action}")
+async def timer_action(request: Request, action: str) -> ActionResponse:
+    mgr = manager(request)
+    handlers = {
+        "start": mgr.timer_start,
+        "pause": mgr.timer_pause,
+        "stop": mgr.timer_stop,
+        "next": mgr.timer_next,
+        "prev": mgr.timer_prev,
+    }
+    if action in ("plus", "plus_min"):
+        state = await mgr.timer_adjust(1)
+        return ActionResponse(detail="+1 минута", snapshot=state)
+    if action in ("minus", "minus_min"):
+        state = await mgr.timer_adjust(-1)
+        return ActionResponse(detail="−1 минута", snapshot=state)
+    handler = handlers.get(action)
+    if handler is None:
+        raise HTTPException(status_code=404, detail=f"Неизвестное действие: {action}")
+    state = await handler()
+    return ActionResponse(detail=action, snapshot=state)
+
+
+class GotoPayload(BaseModel):
+    index: int
+
+
+@router.post("/timer/goto")
+async def timer_goto(request: Request, payload: GotoPayload) -> ActionResponse:
+    state = await manager(request).timer_goto(payload.index)
+    return ActionResponse(detail="Переход к уровню", snapshot=state)
+
+
+# --------------------------------------------------------------------------- #
+# Игроки
+# --------------------------------------------------------------------------- #
+class PlayerCreate(BaseModel):
+    name: str
+    seat: int | None = None
+
+
+@router.post("/players")
+async def add_player(request: Request, payload: PlayerCreate) -> ActionResponse:
+    state = await manager(request).add_player(payload.name, payload.seat)
+    return ActionResponse(detail="Игрок добавлен", snapshot=state)
+
+
+class PlayerAction(BaseModel):
+    action: str  # rebuy | addon | eliminate | revive
+
+
+@router.post("/players/{player_id}/action")
+async def player_action(request: Request, player_id: int, payload: PlayerAction) -> ActionResponse:
+    try:
+        state = await manager(request).player_action(player_id, payload.action)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return ActionResponse(detail=payload.action, snapshot=state)
+
+
+class PlayerUpdate(BaseModel):
+    name: str | None = None
+    seat: int | None = None
+    stack: int | None = None
+
+
+@router.put("/players/{player_id}")
+async def update_player(request: Request, player_id: int, payload: PlayerUpdate) -> ActionResponse:
+    try:
+        state = await manager(request).update_player(
+            player_id, payload.name, payload.seat, payload.stack
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return ActionResponse(detail="Игрок обновлён", snapshot=state)
+
+
+@router.delete("/players/{player_id}")
+async def delete_player(request: Request, player_id: int) -> ActionResponse:
+    state = await manager(request).delete_player(player_id)
+    return ActionResponse(detail="Игрок удалён", snapshot=state)
+
+
+# --------------------------------------------------------------------------- #
+# Настройки / турнир
+# --------------------------------------------------------------------------- #
+class SettingsUpdate(BaseModel):
+    name: str | None = None
+    start_stack: int | None = None
+    start_players: int | None = None
+    buyin: float | None = None
+    org_percent: float | None = None
+    cash_deduction: float | None = None
+    break_every: int | None = None
+
+
+@router.post("/settings")
+async def update_settings(request: Request, payload: SettingsUpdate) -> ActionResponse:
+    state = await manager(request).update_settings(
+        {k: v for k, v in payload.model_dump().items() if v is not None}
+    )
+    return ActionResponse(detail="Настройки сохранены", snapshot=state)
+
+
+class ResetPayload(BaseModel):
+    clear_players: bool = True
+
+
+@router.post("/tournament/reset")
+async def reset_tournament(request: Request, payload: ResetPayload | None = None) -> ActionResponse:
+    clear = payload.clear_players if payload else True
+    state = await manager(request).reset_tournament(clear_players=clear)
+    return ActionResponse(detail="Турнир сброшен", snapshot=state)

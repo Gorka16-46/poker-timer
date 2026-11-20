@@ -1,0 +1,13 @@
+services:
+  poker-timer:
+    build: .
+    container_name: poker-timer
+    ports:
+      - "${PORT:-8000}:8000"
+    environment:
+      - PORT=8000
+      - HOST=0.0.0.0
+      - POKER_DATA_DIR=/app/data
+    volumes:
+      - ./data:/app/data
+    restart: unless-stopped

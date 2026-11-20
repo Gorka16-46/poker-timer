@@ -1,0 +1,129 @@
+"""Тесты логики уровней и таймера."""
+
+from __future__ import annotations
+
+import pytest
+
+from app import engine
+from app.models import Level, LevelType, TournamentSnapshot, TournamentSettings
+
+
+def make_snapshot(levels, duration_min=1):
+    return TournamentSnapshot(
+        settings=TournamentSettings(start_stack=10000),
+        levels=levels,
+        timer={"remaining_ms_at_pause": duration_min * 60_000},
+    )
+
+
+class TestLevelTransitions:
+    def test_remaining_decreases_when_running(self, base_levels):
+        snap = make_snapshot(base_levels)
+        engine.start_timer(snap, now=1000.0)
+        # Прошло 30 секунд → осталось 30 секунд
+        assert engine.remaining_ms(snap.timer, now=1030.0) == pytest.approx(30_000, abs=10)
+
+    def test_pause_preserves_remaining(self, base_levels):
+        snap = make_snapshot(base_levels)
+        engine.start_timer(snap, now=1000.0)
+        engine.pause_timer(snap, now=1030.0)
+        assert snap.timer.is_running is False
+        # Время «стоит» на месте
+        assert engine.remaining_ms(snap.timer, now=2000.0) == pytest.approx(30_000, abs=10)
+
+    def test_tick_advances_level_when_expired(self, base_levels):
+        snap = make_snapshot(base_levels)
+        engine.start_timer(snap, now=0.0)
+        assert snap.timer.level_index == 0
+        # Прошло 61 секунду → должен перейти на уровень 2
+        changed = engine.tick(snap, now=61.0)
+        assert changed is True
+        assert snap.timer.level_index == 1
+
+    def test_tick_skips_multiple_levels(self, base_levels):
+        snap = make_snapshot(base_levels)
+        engine.start_timer(snap, now=0.0)
+        # Прошло 2.5 минуты — проматываем несколько уровней
+        engine.tick(snap, now=150.0)
+        assert snap.timer.level_index >= 2
+
+    def test_stop_resets_current_level(self, base_levels):
+        snap = make_snapshot(base_levels)
+        engine.start_timer(snap, now=0.0)
+        engine.tick(snap, now=20.0)
+        engine.stop_timer(snap)
+        assert snap.timer.is_running is False
+        # Остаток = полная длительность текущего уровня
+        assert snap.timer.remaining_ms_at_pause == 60_000
+
+    def test_next_prev_level(self, base_levels):
+        snap = make_snapshot(base_levels)
+        assert engine.next_level(snap) is True
+        assert snap.timer.level_index == 1
+        engine.next_level(snap)
+        assert snap.timer.level_index == 2
+        assert engine.prev_level(snap) is True
+        assert snap.timer.level_index == 1
+        # На первом уровне prev возвращает False, но остаёмся на 0
+        snap.timer.level_index = 0
+        assert engine.prev_level(snap) is False
+        assert snap.timer.level_index == 0
+
+    def test_next_at_last_level_stops(self, base_levels):
+        snap = make_snapshot(base_levels)
+        snap.timer.level_index = len(base_levels) - 1
+        assert engine.next_level(snap) is False
+        assert snap.timer.is_running is False
+        assert snap.timer.remaining_ms_at_pause == 0
+
+    def test_goto_level(self, base_levels):
+        snap = make_snapshot(base_levels)
+        engine.goto_level(snap, 2)
+        assert snap.timer.level_index == 2
+        # Перерыв — длительность 1 минута по фикстуре
+        assert snap.timer.remaining_ms_at_pause == 60_000
+
+
+class TestAdjustTime:
+    def test_plus_one_minute(self):
+        snap = make_snapshot([Level(index=1, duration_min=10, sb=100, bb=200)], duration_min=10)
+        snap.timer.remaining_ms_at_pause = 5 * 60_000
+        engine.adjust_time(snap, +1)
+        assert snap.timer.remaining_ms_at_pause == 6 * 60_000
+
+    def test_minus_one_minute(self):
+        snap = make_snapshot([Level(index=1, duration_min=10, sb=100, bb=200)], duration_min=10)
+        snap.timer.remaining_ms_at_pause = 5 * 60_000
+        engine.adjust_time(snap, -1)
+        assert snap.timer.remaining_ms_at_pause == 4 * 60_000
+
+    def test_minus_clamped_to_zero(self):
+        snap = make_snapshot([Level(index=1, duration_min=10, sb=100, bb=200)], duration_min=10)
+        snap.timer.remaining_ms_at_pause = 30_000
+        engine.adjust_time(snap, -1)
+        assert snap.timer.remaining_ms_at_pause == 0
+
+    def test_plus_clamped_to_duration(self):
+        snap = make_snapshot([Level(index=1, duration_min=10, sb=100, bb=200)], duration_min=10)
+        snap.timer.remaining_ms_at_pause = 10 * 60_000
+        engine.adjust_time(snap, +1)
+        # Не больше длительности уровня
+        assert snap.timer.remaining_ms_at_pause == 10 * 60_000
+
+    def test_adjust_while_running_keeps_offset(self):
+        snap = make_snapshot([Level(index=1, duration_min=10, sb=100, bb=200)], duration_min=10)
+        engine.start_timer(snap, now=100.0)
+        # Прошло 20 секунд → остаток 9:40
+        engine.adjust_time(snap, +1, now=120.0)
+        # Теперь должно быть ~10:00 от «сейчас»
+        assert engine.remaining_ms(snap.timer, now=120.0) == pytest.approx(600_000, abs=10)
+
+
+class TestWarning:
+    def test_warning_active_last_10_seconds(self):
+        snap = make_snapshot([Level(index=1, duration_min=10, sb=100, bb=200)], duration_min=10)
+        engine.start_timer(snap, now=0.0)
+        # Осталось 9 секунд
+        assert engine.warning_active(snap, now=591.0) is True
+        # Осталось 11 секунд
+        assert engine.warning_active(snap, now=589.0) is False

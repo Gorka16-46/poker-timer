@@ -1,0 +1,166 @@
+{% extends "base.html" %}
+{% block title %}Панель управления — ROYAL POKER CLUB{% endblock %}
+{% block body_class %}admin-page{% endblock %}
+{% block styles %}
+<link rel="stylesheet" href="/static/css/admin.css">
+{% endblock %}
+
+{% block content %}
+<div class="admin">
+
+  <header class="admin-header">
+    <div class="admin-brand">
+      <span class="mini-crown">♛</span>
+      <div>
+        <div class="logo-royal small">ROYAL</div>
+        <div class="logo-sub small">POKER CLUB</div>
+      </div>
+    </div>
+    <div class="admin-tools">
+      <span class="conn-dot" id="connDot" title="Соединение"></span>
+      <a href="/display" target="_blank" class="btn btn-ghost small">Табло ↗</a>
+    </div>
+  </header>
+
+  <!-- Мини-таймер и кнопки управления -->
+  <section class="card timer-card">
+    <div class="timer-top">
+      <div>
+        <div class="caption">Текущий</div>
+        <div class="mini-level" id="miniLevel">Уровень 1</div>
+      </div>
+      <div class="mini-timer" id="miniTimer">20:00</div>
+      <div class="mini-blinds">
+        <div class="caption">МБ / ББ / Анте</div>
+        <div id="miniBlinds">100 / 200 / 200</div>
+      </div>
+    </div>
+    <div class="timer-buttons">
+      <button class="btn btn-primary" data-timer="start">▶ Старт</button>
+      <button class="btn btn-warn" data-timer="pause">⏸ Пауза</button>
+      <button class="btn btn-danger" data-timer="stop">■ Стоп</button>
+      <button class="btn btn-ghost" data-timer="prev">⏮ Пред.</button>
+      <button class="btn btn-ghost" data-timer="next">След. ⏭</button>
+      <button class="btn btn-ghost" data-timer="plus">+1 мин</button>
+      <button class="btn btn-ghost" data-timer="minus">−1 мин</button>
+    </div>
+  </section>
+
+  <div class="grid-2">
+
+    <!-- Игроки -->
+    <section class="card">
+      <h2 class="card-title">Игроки</h2>
+      <form class="inline-form" id="addPlayerForm">
+        <input type="text" name="name" placeholder="Имя игрока" required class="input">
+        <input type="number" name="seat" placeholder="Место" min="1" class="input input-seat">
+        <button class="btn btn-primary" type="submit">+ Добавить</button>
+      </form>
+
+      <div class="stats-mini">
+        <span>Активных: <b id="sActive">0</b></span>
+        <span>Средний стек: <b id="sAverage">0</b></span>
+        <span>Ребаи: <b id="sRebuys">0</b></span>
+        <span>Фонд: <b id="sPrize">0</b></span>
+      </div>
+
+      <div class="players-list" id="playersList"></div>
+    </section>
+
+    <!-- Настройки -->
+    <section class="card">
+      <h2 class="card-title">Настройки турнира</h2>
+      <form id="settingsForm" class="settings-form">
+        <label>Название турнира
+          <input class="input" name="name" type="text">
+        </label>
+        <label>Стартовый стек
+          <input class="input" name="start_stack" type="number" min="0">
+        </label>
+        <label>Взнос (за вход/ребай/аддон)
+          <input class="input" name="buyin" type="number" min="0" step="50">
+        </label>
+        <label>Процент организатора, %
+          <input class="input" name="org_percent" type="number" min="0" max="100" step="1">
+        </label>
+        <label>Касса (фикс. вычет)
+          <input class="input" name="cash_deduction" type="number" min="0" step="50">
+        </label>
+        <label>Игроков на старте
+          <input class="input" name="start_players" type="number" min="1">
+        </label>
+        <button class="btn btn-primary" type="submit">Сохранить настройки</button>
+      </form>
+
+      <hr class="divider">
+
+      <h3 class="sub-title">Пресеты структуры</h3>
+      <div class="preset-buttons">
+        {% for p in presets %}
+        <button class="btn btn-ghost preset" data-preset="{{ p.id }}">
+          {{ p.name }}<span class="preset-sub">стек {{ p.start_stack }}</span>
+        </button>
+        {% endfor %}
+      </div>
+
+      <hr class="divider">
+
+      <h3 class="sub-title">Генератор структуры</h3>
+      <form id="generatorForm" class="settings-form generator-form">
+        <label>Игроков
+          <input class="input" name="players" type="number" value="20" min="2">
+        </label>
+        <label>Длительность, ч
+          <input class="input" name="hours" type="number" value="4" step="0.5" min="0.5">
+        </label>
+        <label>Стартовый стек
+          <input class="input" name="start_stack" type="number" value="20000" min="100">
+        </label>
+        <label>Длина уровня, мин
+          <input class="input" name="level_minutes" type="number" value="20" min="1">
+        </label>
+        <button class="btn btn-primary" type="submit">Сгенерировать</button>
+      </form>
+      <div class="generator-summary" id="generatorSummary"></div>
+    </section>
+  </div>
+
+  <!-- Структура уровней -->
+  <section class="card">
+    <div class="card-title-row">
+      <h2 class="card-title">Структура уровней</h2>
+      <div class="level-actions">
+        <button class="btn btn-ghost small" id="addLevelBtn">+ Уровень</button>
+        <button class="btn btn-ghost small" id="addBreakBtn">+ Перерыв</button>
+        <button class="btn btn-primary small" id="saveLevelsBtn">💾 Сохранить структуру</button>
+      </div>
+    </div>
+    <div class="levels-table-wrap">
+      <table class="levels-table" id="levelsTable">
+        <thead>
+          <tr>
+            <th>#</th><th>Мин</th><th>МБ</th><th>ББ</th><th>Анте</th><th>Тип</th><th></th>
+          </tr>
+        </thead>
+        <tbody id="levelsBody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="card danger-card">
+    <h2 class="card-title">Сброс турнира</h2>
+    <p class="muted">Обнуляет таймер. Игроков можно оставить или удалить.</p>
+    <div class="row-gap">
+      <button class="btn btn-warn" id="resetKeepBtn">Сбросить таймер (игроков оставить)</button>
+      <button class="btn btn-danger" id="resetAllBtn">Сбросить всё (удалить игроков)</button>
+    </div>
+  </section>
+
+  <div class="toast" id="toast"></div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/js/ws-client.js"></script>
+<script src="/static/js/admin.js"></script>
+{% endblock %}
