@@ -1,0 +1,7 @@
+# Windows-скрипты и документация - всегда CRLF,
+# чтобы .bat корректно читался cmd.exe на любом ПК.
+*.bat   text eol=crlf
+*.txt   text eol=crlf
+*.md    text eol=lf
+*.py    text eol=lf
+*.yml   text eol=lf
