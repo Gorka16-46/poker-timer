@@ -14,3 +14,7 @@ data_pw/
 data_test/
 _screenshot*.png
 _*.png
+
+# Резервные копии базы и временные данные
+data/*.bak
+data_dbg*/
