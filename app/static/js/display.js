@@ -118,6 +118,19 @@
   // прокручивая список по мере продвижения турнира.
   const STRUCTURE_WINDOW = 8;
 
+  // Компактный формат для узкой колонки: 999 999 → 999К, 15 000 → 15К.
+  // Полные числа с разделителями вроде «999 999 / 999 999 · 999 999»
+  // физически не влезают в колонку Full HD при читаемом размере шрифта.
+  function formatCompact(n) {
+    if (n === null || n === undefined) return "—";
+    const num = Number(n);
+    if (num < 1000) return String(num);
+    if (num % 1000 === 0) return `${Math.round(num / 1000)}К`;
+    const val = (num / 1000).toFixed(1);
+    // 999 950 → 999,9К; отбрасываем незначащий ноль: 15,0К → 15К
+    return `${val.replace(/\.0$/, "").replace(".", ",")}К`;
+  }
+
   function renderStructure(state) {
     const levels = state.levels || [];
     if (levels.length === 0) {
@@ -151,7 +164,7 @@
       const num = isBreak ? "☕" : number;
       const blinds = isBreak
         ? `перерыв · ${lvl.duration_min} мин`
-        : `${formatNumber(lvl.sb)} / ${formatNumber(lvl.bb)}${lvl.ante ? " · " + formatNumber(lvl.ante) : ""}`;
+        : `${formatCompact(lvl.sb)} / ${formatCompact(lvl.bb)}${lvl.ante ? " · " + formatCompact(lvl.ante) : ""}`;
 
       rows.push(`
         <div class="structure-row ${cls.join(" ")}">
