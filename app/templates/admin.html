@@ -48,23 +48,40 @@
 
   <div class="grid-2">
 
-    <!-- Игроки -->
+    <!-- Счётчики турнира: игроки за столами и ребаи -->
     <section class="card">
-      <h2 class="card-title">Игроки</h2>
-      <form class="inline-form" id="addPlayerForm">
-        <input type="text" name="name" placeholder="Имя игрока" required class="input">
-        <input type="number" name="seat" placeholder="Место" min="1" class="input input-seat">
-        <button class="btn btn-primary" type="submit">+ Добавить</button>
-      </form>
+      <h2 class="card-title">Участники</h2>
 
-      <div class="stats-mini">
-        <span>Активных: <b id="sActive">0</b></span>
-        <span>Средний стек: <b id="sAverage">0</b></span>
-        <span>Ребаи: <b id="sRebuys">0</b></span>
-        <span>Фонд: <b id="sPrize">0</b></span>
+      <div class="counter-row">
+        <div class="counter-block">
+          <div class="caption">Игроков за столами</div>
+          <div class="counter-controls">
+            <button class="mini-btn" id="playersMinus" title="Минус один">−</button>
+            <input class="input counter-input" id="playersCount" type="number" min="0" value="9">
+            <button class="mini-btn" id="playersPlus" title="Плюс один">+</button>
+          </div>
+        </div>
       </div>
 
-      <div class="players-list" id="playersList"></div>
+      <div class="counter-row">
+        <div class="counter-block">
+          <div class="caption">Ребаи</div>
+          <div class="counter-controls">
+            <button class="mini-btn" id="rebuysMinus" title="Минус один">−</button>
+            <input class="input counter-input" id="rebuysCount" type="number" min="0" value="0">
+            <button class="mini-btn" id="rebuysPlus" title="Плюс один">+</button>
+          </div>
+          <div class="muted field-hint" id="rebuysHint">Размер ребая: —</div>
+        </div>
+      </div>
+
+      <div class="stats-mini stats-mini-wide">
+        <span>Игроков: <b id="sActive">0</b></span>
+        <span>Средний стек: <b id="sAverage">0</b></span>
+        <span>Ребаи: <b id="sRebuys">0</b></span>
+        <span>Фишек в игре: <b id="sChipsInGame">0</b></span>
+        <span>Фонд: <b id="sPrize">0</b></span>
+      </div>
     </section>
 
     <!-- Настройки -->
@@ -87,15 +104,6 @@
         <label>Взнос (за вход/ребай/аддон)
           <input class="input" name="buyin" type="number" min="0" step="50">
         </label>
-        <label>Процент организатора, %
-          <input class="input" name="org_percent" type="number" min="0" max="100" step="1">
-        </label>
-        <label>Касса (фикс. вычет)
-          <input class="input" name="cash_deduction" type="number" min="0" step="50">
-        </label>
-        <label>Игроков на старте
-          <input class="input" name="start_players" type="number" min="1">
-        </label>
         <button class="btn btn-primary" type="submit">Сохранить настройки</button>
       </form>
 
@@ -109,6 +117,15 @@
         </button>
         {% endfor %}
       </div>
+
+      <hr class="divider">
+
+      <h3 class="sub-title">Мои пресеты <span class="muted small-note">сохраняются между запусками</span></h3>
+      <form class="inline-form" id="savePresetForm">
+        <input type="text" name="preset_name" placeholder="Название пресета" maxlength="80" class="input">
+        <button class="btn btn-primary" type="submit">💾 Сохранить текущую структуру</button>
+      </form>
+      <div class="user-presets" id="userPresets"></div>
 
       <hr class="divider">
 
@@ -156,10 +173,10 @@
 
   <section class="card danger-card">
     <h2 class="card-title">Сброс турнира</h2>
-    <p class="muted">Обнуляет таймер. Игроков можно оставить или удалить.</p>
+    <p class="muted">Обнуляет таймер и счётчик ребаев. Количество игроков сохраняется.</p>
     <div class="row-gap">
-      <button class="btn btn-warn" id="resetKeepBtn">Сбросить таймер (игроков оставить)</button>
-      <button class="btn btn-danger" id="resetAllBtn">Сбросить всё (удалить игроков)</button>
+      <button class="btn btn-warn" id="resetKeepBtn">Сбросить таймер</button>
+      <button class="btn btn-danger" id="resetAllBtn">Сбросить всё (игроки = 0)</button>
     </div>
   </section>
 

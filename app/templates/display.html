@@ -8,7 +8,7 @@
 {% block content %}
 <div class="display" id="display">
 
-  <!-- Шапка: логотип + название турнира -->
+  <!-- Шапка: логотип по центру, название турнира слева -->
   <header class="display-header">
     <div class="tournament-name" id="tournamentName">Турнир</div>
 
@@ -33,6 +33,9 @@
         <span class="logo-sub">POKER CLUB</span>
       </div>
     </div>
+
+    <!-- Пустой спейсер: держит логотип ровно по центру экрана -->
+    <div class="header-spacer" aria-hidden="true"></div>
   </header>
 
   <!-- Центр: уровень и таймер; по бокам — статистика и структура -->
@@ -40,7 +43,7 @@
 
     <!-- Левая колонка: статистика турнира -->
     <aside class="display-side display-side-left" aria-label="Статистика">
-      <div class="side-panel">
+      <div class="side-panel stats-panel">
         <div class="stat">
           <div class="stat-label">Игроки</div>
           <div class="stat-value" id="statPlayers">0</div>
@@ -52,6 +55,10 @@
         <div class="stat">
           <div class="stat-label">Ребаи</div>
           <div class="stat-value" id="statRebuys">0</div>
+        </div>
+        <div class="stat">
+          <div class="stat-label">Фишек в игре</div>
+          <div class="stat-value highlight" id="statChipsInGame">0</div>
         </div>
       </div>
     </aside>

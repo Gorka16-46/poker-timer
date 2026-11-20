@@ -239,36 +239,61 @@ def average_stack(snapshot: TournamentSnapshot) -> float:
 class Financials:
     total_buyins: int
     gross_pool: float
-    org_fee: float
     prize_pool: float
-    cash_deduction: float
     paid_places: int
 
 
-def financials(snapshot: TournamentSnapshot) -> Financials:
-    """Расчёт призового фонда.
+def total_rebuys(snapshot: TournamentSnapshot) -> int:
+    """Всего ребаев в турнире: ручной счётчик + ребаи из поимённого списка."""
+    manual = int(snapshot.rebuys or 0)
+    from_players = sum(p.rebuys for p in snapshot.players)
+    return manual + from_players
 
-    Формула из ТЗ: взнос × (входы + ребаи + аддоны) − касса,
-    плюс процент организатора задаётся управляющим.
+
+def players_count(snapshot: TournamentSnapshot) -> int:
+    """Сколько игроков за столами.
+
+    Вводятся вручную (`settings.start_players`). Если организатор ведёт
+    поимённый список, используется он (при непустом списке).
     """
+    if snapshot.players:
+        return len(snapshot.players)
+    return int(snapshot.settings.start_players or 0)
+
+
+def chips_in_game(snapshot: TournamentSnapshot) -> int:
+    """Общее количество фишек в игре (формула А — по выдачам).
+
+    ``игроки × стартовый стек + ребаи × размер ребая + аддоны × размер аддона``
+
+    Анте в формулу не входит: она перекладывается из стека в пот и не создаёт
+    новых фишек. При вылете игрока число не уменьшается — фишки уходят другому.
+    """
+    players = players_count(snapshot)
+    entries = players * snapshot.settings.start_stack
+    rebuys = int(snapshot.rebuys or 0) * rebuy_chips(snapshot)
+    addons = sum(p.addons for p in snapshot.players) * addon_chips(snapshot)
+    return entries + rebuys + addons
+
+
+def financials(snapshot: TournamentSnapshot) -> Financials:
+    """Денежная сводка: сколько взносов собрано и какой из них призовой фонд."""
     s = snapshot.settings
-    total_buyins = sum(p.total_buyins for p in snapshot.players)
+    if snapshot.players:
+        total_buyins = sum(p.total_buyins for p in snapshot.players)
+        active = len(active_players(snapshot))
+    else:
+        # Без поимённого списка: игроки + ребаи (каждый — один взнос)
+        total_buyins = players_count(snapshot) + int(snapshot.rebuys or 0)
+        active = players_count(snapshot)
     gross = s.buyin * total_buyins
-    org_fee = gross * (s.org_percent / 100.0)
-    prize = max(0.0, gross - org_fee - s.cash_deduction)
-    paid = max(1, len(active_players(snapshot)) // 5 + 1)
+    paid = max(1, active // 5 + 1)
     return Financials(
         total_buyins=total_buyins,
         gross_pool=gross,
-        org_fee=org_fee,
-        prize_pool=prize,
-        cash_deduction=s.cash_deduction,
+        prize_pool=gross,
         paid_places=paid,
     )
-
-
-def total_rebuys(snapshot: TournamentSnapshot) -> int:
-    return sum(p.rebuys for p in snapshot.players)
 
 
 def next_break_info(
@@ -415,14 +440,17 @@ def build_state(snapshot: TournamentSnapshot, now: float | None = None) -> dict:
             "display_name": lvl.display_name(current_level_number(snapshot)) if lvl else "—",
         },
         "stats": {
-            "active_players": len(active_players(snapshot)),
+            "active_players": players_count(snapshot),
             "chips_in_play": chips_in_play(snapshot),
-            "average_stack": round(average_stack(snapshot)),
+            "chips_in_game": chips_in_game(snapshot),
+            "average_stack": round(average_stack(snapshot)) if snapshot.players else (
+                round(chips_in_game(snapshot) / players_count(snapshot))
+                if players_count(snapshot) else 0
+            ),
             "rebuys": total_rebuys(snapshot),
             "total_buyins": fin.total_buyins,
             "gross_pool": round(fin.gross_pool, 2),
             "prize_pool": round(fin.prize_pool, 2),
-            "org_fee": round(fin.org_fee, 2),
             "paid_places": fin.paid_places,
         },
         "next_break": brk,

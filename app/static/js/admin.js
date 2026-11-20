@@ -13,9 +13,16 @@
     miniLevel: document.getElementById("miniLevel"),
     miniTimer: document.getElementById("miniTimer"),
     miniBlinds: document.getElementById("miniBlinds"),
-    addPlayerForm: document.getElementById("addPlayerForm"),
-    playersList: document.getElementById("playersList"),
+    playersCount: document.getElementById("playersCount"),
+    playersPlus: document.getElementById("playersPlus"),
+    playersMinus: document.getElementById("playersMinus"),
+    rebuysCount: document.getElementById("rebuysCount"),
+    rebuysPlus: document.getElementById("rebuysPlus"),
+    rebuysMinus: document.getElementById("rebuysMinus"),
+    rebuysHint: document.getElementById("rebuysHint"),
     settingsForm: document.getElementById("settingsForm"),
+    savePresetForm: document.getElementById("savePresetForm"),
+    userPresets: document.getElementById("userPresets"),
     generatorForm: document.getElementById("generatorForm"),
     generatorSummary: document.getElementById("generatorSummary"),
     levelsBody: document.getElementById("levelsBody"),
@@ -28,6 +35,7 @@
     sActive: document.getElementById("sActive"),
     sAverage: document.getElementById("sAverage"),
     sRebuys: document.getElementById("sRebuys"),
+    sChipsInGame: document.getElementById("sChipsInGame"),
     sPrize: document.getElementById("sPrize"),
   };
 
@@ -67,6 +75,7 @@
     el.sActive.textContent = formatNumber(s.active_players);
     el.sAverage.textContent = formatNumber(s.average_stack);
     el.sRebuys.textContent = formatNumber(s.rebuys);
+    el.sChipsInGame.textContent = formatNumber(s.chips_in_game);
     el.sPrize.textContent = formatNumber(Math.round(s.prize_pool));
 
     renderPlayers();
@@ -75,57 +84,53 @@
     if (!draftDirty) renderLevels();
   }
 
+  // ---------- Участники: количество игроков и счётчик ребаев ----------
+  function renderCounters() {
+    if (!state) return;
+    // Не перетираем поле, пока пользователь его редактирует
+    if (document.activeElement !== el.playersCount) {
+      el.playersCount.value = state.stats.active_players;
+    }
+    if (document.activeElement !== el.rebuysCount) {
+      el.rebuysCount.value = state.stats.rebuys;
+    }
+    const rebuySize = (state.chips && state.chips.rebuy) ?? state.settings.start_stack;
+    el.rebuysHint.textContent = `Размер ребая: ${formatNumber(rebuySize)} фишек`;
+  }
+
+  async function setPlayersCount(count) {
+    try {
+      const res = await api("/api/players-count", "POST", { count: Math.max(0, Number(count) || 0) });
+      if (res.snapshot) { state = res.snapshot; render(); }
+    } catch (e) { showToast("Ошибка: " + e.message); }
+  }
+
+  async function changeRebuys(delta) {
+    try {
+      const res = await api("/api/rebuys", "POST", { delta });
+      if (res.snapshot) { state = res.snapshot; render(); }
+      showToast(delta > 0 ? "Ребай +1" : "Ребай −1");
+    } catch (e) { showToast("Ошибка: " + e.message); }
+  }
+
+  el.playersPlus.addEventListener("click", () =>
+    setPlayersCount((Number(el.playersCount.value) || 0) + 1));
+  el.playersMinus.addEventListener("click", () =>
+    setPlayersCount((Number(el.playersCount.value) || 0) - 1));
+  el.playersCount.addEventListener("change", () =>
+    setPlayersCount(el.playersCount.value));
+  el.rebuysPlus.addEventListener("click", () => changeRebuys(1));
+  el.rebuysMinus.addEventListener("click", () => changeRebuys(-1));
+  el.rebuysCount.addEventListener("change", async () => {
+    try {
+      const res = await api("/api/rebuys", "POST", { value: Math.max(0, Number(el.rebuysCount.value) || 0) });
+      if (res.snapshot) { state = res.snapshot; render(); }
+    } catch (e) { showToast("Ошибка: " + e.message); }
+  });
+
   // ---------- Игроки ----------
   function renderPlayers() {
-    if (!state) return;
-    const players = state.players || [];
-    // Размеры ребая/аддона — для подсказок и подписей кнопок
-    const rebuySize = (state.chips && state.chips.rebuy) ?? state.settings.start_stack;
-    const addonSize = (state.chips && state.chips.addon) ?? state.settings.start_stack;
-    if (players.length === 0) {
-      el.playersList.innerHTML = `<div class="muted">Пока нет игроков. Добавьте первого.</div>`;
-      return;
-    }
-    el.playersList.innerHTML = players.map((p) => {
-      const meta = [];
-      if (p.rebuys) meta.push(`ребай ×${p.rebuys}`);
-      if (p.addons) meta.push(`аддон ×${p.addons}`);
-      if (p.eliminated) meta.push("выбыл");
-      // Ребай — только при нулевом стеке; аддон — только при наличии фишек
-      const busted = p.stack <= 0 || p.eliminated;
-      const rebuyDisabled = !busted;
-      const addonDisabled = busted;
-      return `
-        <div class="player-row ${p.eliminated ? "eliminated" : ""}" data-id="${p.id}">
-          <span class="player-seat">${p.seat ? "#" + p.seat : "—"}</span>
-          <div>
-            <div class="player-name">${escapeHtml(p.name)}</div>
-            <div class="player-meta">${meta.join(" · ") || "в игре"}</div>
-          </div>
-          <div class="player-stack">${formatNumber(p.stack)}</div>
-          <div class="player-actions">
-            <button class="mini-btn" data-act="rebuy" title="Ребай: стек = ${formatNumber(rebuySize)}"
-              ${rebuyDisabled ? "disabled" : ""}>↻</button>
-            <button class="mini-btn" data-act="addon" title="Аддон: +${formatNumber(addonSize)}"
-              ${addonDisabled ? "disabled" : ""}>＋</button>
-            <button class="mini-btn rd" data-act="eliminate" title="Вылет">✕</button>
-          </div>
-        </div>`;
-    }).join("");
-
-    el.playersList.querySelectorAll(".player-row").forEach((row) => {
-      const id = Number(row.dataset.id);
-      row.querySelectorAll("[data-act]").forEach((btn) => {
-        btn.addEventListener("click", async () => {
-          const action = btn.dataset.act;
-          try {
-            const res = await api(`/api/players/${id}/action`, "POST", { action });
-            if (res.snapshot) { state = res.snapshot; render(); }
-            showToast(actionLabel(action));
-          } catch (e) { showToast("Ошибка: " + e.message); }
-        });
-      });
-    });
+    renderCounters();
   }
 
   // ---------- Настройки ----------
@@ -137,9 +142,6 @@
     form.name.value = state.info.name || "";
     form.start_stack.value = s.start_stack;
     form.buyin.value = s.buyin;
-    form.org_percent.value = s.org_percent;
-    form.cash_deduction.value = s.cash_deduction;
-    form.start_players.value = s.start_players;
     // Пустое поле = «как стартовый стек» (null в настройках)
     form.rebuy_chips.value = s.rebuy_chips === null || s.rebuy_chips === undefined ? "" : s.rebuy_chips;
     form.addon_chips.value = s.addon_chips === null || s.addon_chips === undefined ? "" : s.addon_chips;
@@ -164,9 +166,6 @@
         name: f.name.value,
         start_stack: Number(f.start_stack.value),
         buyin: Number(f.buyin.value),
-        org_percent: Number(f.org_percent.value),
-        cash_deduction: Number(f.cash_deduction.value),
-        start_players: Number(f.start_players.value),
         rebuy_chips: parseNullable(f.rebuy_chips.value),
         addon_chips: parseNullable(f.addon_chips.value),
       });
@@ -289,6 +288,77 @@
     });
   });
 
+  // ---------- Пользовательские пресеты (сохраняются между сессиями) ----------
+  let userPresets = [];
+
+  async function loadUserPresets() {
+    try {
+      userPresets = await api("/api/user-presets");
+      renderUserPresets();
+    } catch (e) {
+      userPresets = [];
+      renderUserPresets();
+    }
+  }
+
+  function renderUserPresets() {
+    if (!el.userPresets) return;
+    if (!userPresets.length) {
+      el.userPresets.innerHTML = `<div class="muted">Сохранённых пресетов пока нет.</div>`;
+      return;
+    }
+    el.userPresets.innerHTML = userPresets.map((p) => `
+      <div class="user-preset-row" data-id="${p.id}">
+        <div class="user-preset-info">
+          <div class="user-preset-name">${escapeHtml(p.name)}</div>
+          <div class="user-preset-meta">${p.levels_count} уровней</div>
+        </div>
+        <div class="user-preset-actions">
+          <button class="btn btn-ghost small" data-apply="${p.id}">Применить</button>
+          <button class="mini-btn rd" data-remove="${p.id}" title="Удалить пресет">✕</button>
+        </div>
+      </div>`).join("");
+
+    el.userPresets.querySelectorAll("[data-apply]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        try {
+          const res = await api(`/api/user-presets/${btn.dataset.apply}/apply`, "POST");
+          draftLevels = null; draftDirty = false;
+          if (res.snapshot) { state = res.snapshot; render(); }
+          showToast("Пресет применён");
+        } catch (e) { showToast("Ошибка: " + e.message); }
+      });
+    });
+    el.userPresets.querySelectorAll("[data-remove]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const p = userPresets.find((x) => x.id === Number(btn.dataset.remove));
+        if (!confirm(`Удалить пресет «${p ? p.name : ""}»?`)) return;
+        try {
+          await api(`/api/user-presets/${btn.dataset.remove}`, "DELETE");
+          showToast("Пресет удалён");
+          await loadUserPresets();
+        } catch (e) { showToast("Ошибка: " + e.message); }
+      });
+    });
+  }
+
+  if (el.savePresetForm) {
+    el.savePresetForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const f = e.target;
+      const name = f.preset_name.value.trim();
+      if (!name) { showToast("Введите название пресета"); return; }
+      try {
+        await api("/api/user-presets", "POST", { name });
+        f.preset_name.value = "";
+        showToast("Пресет сохранён");
+        await loadUserPresets();
+      } catch (err) { showToast("Ошибка: " + err.message); }
+    });
+  }
+
+  loadUserPresets();
+
   // ---------- Генератор ----------
   el.generatorForm.addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -337,25 +407,9 @@
     });
   });
 
-  // ---------- Игроки: добавление ----------
-  el.addPlayerForm.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const f = e.target;
-    const name = f.name.value.trim();
-    if (!name) return;
-    const seat = f.seat.value ? Number(f.seat.value) : null;
-    try {
-      const res = await api("/api/players", "POST", { name, seat });
-      f.name.value = "";
-      f.seat.value = "";
-      if (res.snapshot) { state = res.snapshot; render(); }
-      showToast("Игрок добавлен");
-    } catch (err) { showToast("Ошибка: " + err.message); }
-  });
-
   // ---------- Сброс ----------
   el.resetKeepBtn.addEventListener("click", async () => {
-    if (!confirm("Сбросить таймер на начало, оставив игроков?")) return;
+    if (!confirm("Сбросить таймер и счётчик ребаев на начало?")) return;
     try {
       const res = await api("/api/tournament/reset", "POST", { clear_players: false });
       draftLevels = null; draftDirty = false;
@@ -364,13 +418,12 @@
     } catch (e) { showToast("Ошибка: " + e.message); }
   });
   el.resetAllBtn.addEventListener("click", async () => {
-    if (!confirm("Удалить всех игроков и сбросить таймер? Это необратимо.")) return;
+    if (!confirm("Сбросить таймер и обнулить количество игроков и ребаев?")) return;
     try {
       const res = await api("/api/tournament/reset", "POST", { clear_players: true });
       draftLevels = null; draftDirty = false;
       if (res.snapshot) { state = res.snapshot; render(); }
-      showToast("Турнир сброшен");
-    } catch (e) { showToast("Ошибка: " + e.message); }
+      showToast("Турнир сброшен");    } catch (e) { showToast("Ошибка: " + e.message); }
   });
 
   // ---------- Утилиты ----------

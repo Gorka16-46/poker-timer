@@ -107,6 +107,37 @@
 }
 .settings-form .btn { justify-self: start; }
 .field-hint { margin: -0.3rem 0 0.2rem; font-size: 0.75rem; opacity: 0.65; }
+.small-note { font-size: 0.7rem; opacity: 0.6; font-weight: 400; }
+
+/* ---------- Счётчики участников ---------- */
+.counter-row { display: flex; flex-direction: column; gap: 0.3rem; margin-bottom: 1rem; }
+.counter-block .caption { margin-bottom: 0.35rem; }
+.counter-controls { display: flex; align-items: center; gap: 0.5rem; }
+.counter-input {
+  width: 6rem;
+  text-align: center;
+  font-family: var(--font-numeric);
+  font-size: 1.4rem;
+  font-weight: 700;
+}
+.counter-controls .mini-btn { font-size: 1rem; padding: 0.5rem 0.75rem; }
+.stats-mini-wide { margin-top: 0.5rem; }
+
+/* ---------- Пользовательские пресеты ---------- */
+.user-presets { display: flex; flex-direction: column; gap: 0.4rem; margin-top: 0.7rem; }
+.user-preset-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  padding: 0.5rem 0.7rem;
+  border: 1px solid rgba(255,255,255,0.14);
+  border-radius: 10px;
+  background: rgba(255,255,255,0.05);
+}
+.user-preset-name { font-weight: 700; }
+.user-preset-meta { font-size: 0.75rem; opacity: 0.65; }
+.user-preset-actions { display: flex; gap: 0.4rem; align-items: center; }
 .generator-form { grid-template-columns: 1fr 1fr; }
 @media (max-width: 500px) { .generator-form { grid-template-columns: 1fr; } }
 

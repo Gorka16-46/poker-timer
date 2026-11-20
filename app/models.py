@@ -60,20 +60,25 @@ class Player(BaseModel):
 
 
 class TournamentSettings(BaseModel):
-    """Финансовые и общие настройки турнира."""
+    """Настройки турнира (упрощённая модель для организатора)."""
 
     name: str = "Домашний турнир"
     start_stack: int = Field(default=10000, ge=0)
-    start_players: int = Field(default=9, ge=1)
+    # Сколько игроков за столами (вводится вручную, без поимённой рассадки)
+    start_players: int = Field(default=9, ge=0)
+    # Взнос с игрока (справочно)
     buyin: float = Field(default=1000.0, ge=0)
-    org_percent: float = Field(default=0.0, ge=0, le=100)
-    cash_deduction: float = Field(default=0.0, ge=0)
     # Через сколько уровней ставить автоматический перерыв
     break_every: int = Field(default=4, ge=0)
     # Размер ребая / аддона в фишках.
     # None — «как стартовый стек» (подтягивается из start_stack).
     rebuy_chips: int | None = Field(default=None, ge=0)
     addon_chips: int | None = Field(default=None, ge=0)
+
+    # Поля ниже оставлены для совместимости с сохранёнными данными версий 1.0/1.1.
+    # В интерфейсе больше не редактируются и в расчётах не используются.
+    org_percent: float = Field(default=0.0, ge=0, le=100)
+    cash_deduction: float = Field(default=0.0, ge=0)
 
 
 class TournamentInfo(BaseModel):
@@ -106,6 +111,9 @@ class TournamentSnapshot(BaseModel):
     levels: list[Level] = Field(default_factory=list)
     players: list[Player] = Field(default_factory=list)
     timer: TimerState = Field(default_factory=TimerState)
+    # Счётчик ребаев турнира (вводится организатором вручную, кнопки +/−).
+    # Влияет на «фишки в игре»: players_count × start_stack + rebuys × rebuy_chips.
+    rebuys: int = 0
     # Актуальное «серверное время» — по нему клиент вычисляет смещение часов
     server_time: float = Field(default_factory=time.time)
 
@@ -132,6 +140,18 @@ class LevelCreate(BaseModel):
     ante: int = 0
     type: LevelType = LevelType.REGULAR
     name: str = ""
+
+
+class SavedPreset(BaseModel):
+    """Пользовательский пресет структуры, сохранённый организатором.
+
+    Хранится в SQLite и доступен в следующих сессиях (после перезапуска).
+    """
+
+    id: int | None = None
+    name: str = Field(min_length=1, max_length=80)
+    levels: list[Level] = Field(default_factory=list)
+    created_at: float = Field(default_factory=time.time)
 
 
 class ActionResponse(BaseModel):

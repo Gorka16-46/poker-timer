@@ -225,8 +225,6 @@ class SettingsUpdate(BaseModel):
     start_stack: int | None = None
     start_players: int | None = None
     buyin: float | None = None
-    org_percent: float | None = None
-    cash_deduction: float | None = None
     break_every: int | None = None
     # None трактуется как «как стартовый стек»
     rebuy_chips: int | None = None
@@ -253,3 +251,70 @@ async def reset_tournament(request: Request, payload: ResetPayload | None = None
     clear = payload.clear_players if payload else True
     state = await manager(request).reset_tournament(clear_players=clear)
     return ActionResponse(detail="Турнир сброшен", snapshot=state)
+
+
+# --------------------------------------------------------------------------- #
+# Счётчики турнира: количество игроков и ребаи (вручную, без рассадки)
+# --------------------------------------------------------------------------- #
+class PlayersCountPayload(BaseModel):
+    count: int
+
+
+@router.post("/players-count")
+async def set_players_count(request: Request, payload: PlayersCountPayload) -> ActionResponse:
+    state = await manager(request).set_players_count(payload.count)
+    return ActionResponse(detail="Количество игроков обновлено", snapshot=state)
+
+
+class RebuysPayload(BaseModel):
+    delta: int | None = None
+    value: int | None = None
+
+
+@router.post("/rebuys")
+async def update_rebuys(request: Request, payload: RebuysPayload) -> ActionResponse:
+    mgr = manager(request)
+    if payload.value is not None:
+        state = await mgr.set_rebuys(payload.value)
+    else:
+        state = await mgr.adjust_rebuys(payload.delta or 0)
+    return ActionResponse(detail="Ребаи обновлены", snapshot=state)
+
+
+# --------------------------------------------------------------------------- #
+# Пользовательские пресеты структуры (сохраняются между сессиями)
+# --------------------------------------------------------------------------- #
+@router.get("/user-presets")
+async def list_user_presets(request: Request) -> list[dict]:
+    return await manager(request).list_presets()
+
+
+class SavePresetPayload(BaseModel):
+    name: str
+
+
+@router.post("/user-presets")
+async def save_user_preset(request: Request, payload: SavePresetPayload) -> ActionResponse:
+    try:
+        state = await manager(request).save_current_as_preset(payload.name)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return ActionResponse(detail="Пресет сохранён", snapshot=state)
+
+
+@router.post("/user-presets/{preset_id}/apply")
+async def apply_user_preset(request: Request, preset_id: int) -> ActionResponse:
+    try:
+        state = await manager(request).apply_user_preset(preset_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return ActionResponse(detail="Пресет применён", snapshot=state)
+
+
+@router.delete("/user-presets/{preset_id}")
+async def delete_user_preset(request: Request, preset_id: int) -> ActionResponse:
+    try:
+        state = await manager(request).delete_user_preset(preset_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return ActionResponse(detail="Пресет удалён", snapshot=state)

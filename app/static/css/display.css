@@ -17,10 +17,11 @@
 
 /* ---------- Шапка ---------- */
 .display-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 2rem;
+  display: grid;
+  /* три равные колонки: имя | логотип (точно по центру) | спейсер */
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 1rem;
 }
 .tournament-name {
   font-size: clamp(1rem, 2vw, 1.8rem);
@@ -29,21 +30,23 @@
   opacity: 0.9;
   letter-spacing: 0.02em;
   text-transform: uppercase;
-  margin-top: 0.6rem;
-  max-width: 50vw;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
+.header-spacer { min-width: 0; }
 
 .logo {
   display: flex;
   align-items: center;
-  gap: clamp(0.6rem, 1vw, 1rem);
-  flex-direction: column;
-  text-align: center;
+  gap: clamp(0.8rem, 1.4vw, 1.6rem);
+  justify-content: center;
 }
-.logo .crown { width: clamp(48px, 6vw, 96px); height: auto; }
-.logo-text { display: flex; flex-direction: column; align-items: center; }
-.logo .logo-royal { font-size: clamp(1.1rem, 1.6vw, 2rem); }
-.logo .logo-sub { font-size: clamp(0.5rem, 0.65vw, 0.8rem); margin-top: 0.15em; }
+.logo .crown { width: clamp(80px, 11vw, 190px); height: auto; }
+.logo-text { display: flex; flex-direction: column; align-items: flex-start; }
+.logo .logo-royal { font-size: clamp(1.8rem, 3.6vw, 4.2rem); }
+.logo .logo-sub { font-size: clamp(0.75rem, 1.3vw, 1.5rem); margin-top: 0.15em; }
 
 /* ---------- Три колонки: статистика | таймер | структура ---------- */
 .display-body {
@@ -169,20 +172,35 @@
 .blind-block.ante .blind-value { color: var(--gold); }
 
 /* ---------- Статистика (левая колонка) ---------- */
+/* Панель разбита на равные ячейки, чтобы 4 пункта заполняли колонку органично */
+.stats-panel {
+  justify-content: space-evenly;
+  gap: clamp(0.4rem, 1vh, 1rem);
+}
+.stats-panel .stat {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: clamp(0.2rem, 0.6vh, 0.5rem) 0;
+  border-bottom: 1px solid rgba(255,255,255,0.08);
+}
+.stats-panel .stat:last-child { border-bottom: none; }
 .stat { text-align: center; }
 .stat-label {
-  font-size: clamp(0.65rem, 0.9vw, 0.95rem);
+  font-size: clamp(0.8rem, 1.25vw, 1.35rem);
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--text-soft);
   opacity: 0.8;
-  margin-bottom: 0.2em;
+  margin-bottom: 0.25em;
 }
 .stat-value {
   font-family: var(--font-numeric);
-  font-size: clamp(1.4rem, 3vw, 2.6rem);
+  font-size: clamp(2.2rem, 5vw, 4.6rem);
   font-weight: 800;
   font-variant-numeric: tabular-nums;
+  line-height: 1;
   color: var(--text);
 }
 .stat-value.highlight { color: var(--gold); }
@@ -283,10 +301,14 @@
 /* На телефоне/узком окне бокошки уходят вниз, структура ограничена по высоте */
 @media (max-width: 720px) {
   .display { height: auto; min-height: 100vh; }
-  .display-body { grid-template-columns: 1fr; }
-  .display-side-left .side-panel { flex-direction: row; justify-content: space-around; }
-  .structure-panel { max-height: 40vh; }
+  .display-header { grid-template-columns: 1fr; justify-items: center; }
+  .header-spacer { display: none; }
+  .tournament-name { text-align: center; }
   .logo { flex-direction: row; }
+  .display-body { grid-template-columns: 1fr; }
+  .stats-panel { flex-direction: row; }
+  .stats-panel .stat { border-bottom: none; }
+  .structure-panel { max-height: 40vh; }
 }
 
 /* Превращаем вспышку в смену цвета для проэкторов с плохой контрастностью */

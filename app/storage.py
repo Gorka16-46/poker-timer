@@ -17,7 +17,7 @@ from typing import Any
 import aiosqlite
 
 from .config import DB_PATH
-from .models import TournamentSnapshot
+from .models import SavedPreset, TournamentSnapshot
 
 logger = logging.getLogger("poker.storage")
 
@@ -29,6 +29,13 @@ CREATE TABLE IF NOT EXISTS state (
 );
 CREATE TABLE IF NOT EXISTS backups (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
+    payload TEXT NOT NULL,
+    created_at REAL NOT NULL
+);
+-- Пользовательские пресеты структуры: сохраняются между сессиями
+CREATE TABLE IF NOT EXISTS presets (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
     payload TEXT NOT NULL,
     created_at REAL NOT NULL
 );
@@ -84,3 +91,45 @@ class Storage:
                 "(SELECT id FROM backups ORDER BY id DESC LIMIT 20)"
             )
             await db.commit()
+
+    # ------------------------------------------------------------------ #
+    # Пользовательские пресеты структуры
+    # ------------------------------------------------------------------ #
+    async def list_presets(self) -> list[SavedPreset]:
+        async with aiosqlite.connect(self.path) as db:
+            async with db.execute(
+                "SELECT id, name, payload, created_at FROM presets ORDER BY id"
+            ) as cur:
+                rows = await cur.fetchall()
+        result: list[SavedPreset] = []
+        for pid, name, payload, created_at in rows:
+            try:
+                parsed = json.loads(payload) if isinstance(payload, str) else payload
+                result.append(
+                    SavedPreset(
+                        id=pid,
+                        name=name,
+                        levels=parsed,
+                        created_at=created_at,
+                    )
+                )
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("Пропущен повреждённый пресет %s: %s", name, exc)
+        return result
+
+    async def save_preset(self, preset: SavedPreset) -> SavedPreset:
+        levels_json = json.dumps([lvl.model_dump() for lvl in preset.levels])
+        async with aiosqlite.connect(self.path) as db:
+            cur = await db.execute(
+                "INSERT INTO presets (name, payload, created_at) VALUES (?, ?, ?)",
+                (preset.name, levels_json, preset.created_at),
+            )
+            await db.commit()
+            new_id = cur.lastrowid
+        return preset.model_copy(update={"id": new_id})
+
+    async def delete_preset(self, preset_id: int) -> bool:
+        async with aiosqlite.connect(self.path) as db:
+            cur = await db.execute("DELETE FROM presets WHERE id = ?", (preset_id,))
+            await db.commit()
+            return cur.rowcount > 0

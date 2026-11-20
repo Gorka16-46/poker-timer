@@ -22,6 +22,7 @@ from .generator import generate_structure
 from .models import (
     Level,
     Player,
+    SavedPreset,
     TournamentSettings,
     TournamentSnapshot,
 )
@@ -296,6 +297,76 @@ class TournamentManager:
         return await self._commit("players")
 
     # ------------------------------------------------------------------ #
+    # Счётчики турнира (без поимённой рассадки)
+    # ------------------------------------------------------------------ #
+    async def set_players_count(self, count: int) -> dict:
+        """Сколько игроков за столами (вручную, без имён и мест)."""
+        async with self._lock:
+            self._snapshot.settings.start_players = max(0, int(count))
+        return await self._commit("settings")
+
+    async def adjust_rebuys(self, delta: int) -> dict:
+        """Изменить счётчик ребаев турнира. Влияет на «фишки в игре»."""
+        async with self._lock:
+            self._snapshot.rebuys = max(0, int(self._snapshot.rebuys or 0) + int(delta))
+        return await self._commit("settings")
+
+    async def set_rebuys(self, value: int) -> dict:
+        async with self._lock:
+            self._snapshot.rebuys = max(0, int(value))
+        return await self._commit("settings")
+
+    # ------------------------------------------------------------------ #
+    # Пользовательские пресеты структуры (сохраняются между сессиями)
+    # ------------------------------------------------------------------ #
+    async def list_presets(self) -> list[dict]:
+        presets = await self.storage.list_presets()
+        return [
+            {
+                "id": p.id,
+                "name": p.name,
+                "created_at": p.created_at,
+                "levels_count": len(p.levels),
+                "levels": [lvl.model_dump() for lvl in p.levels],
+            }
+            for p in presets
+        ]
+
+    async def save_current_as_preset(self, name: str) -> dict:
+        """Сохранить текущую структуру уровней как именованный пресет."""
+        name = (name or "").strip()
+        if not name:
+            raise ValueError("Укажите название пресета")
+        if not self._snapshot.levels:
+            raise ValueError("Структура пуста — нечего сохранять")
+        preset = SavedPreset(name=name, levels=list(self._snapshot.levels))
+        saved = await self.storage.save_preset(preset)
+        logger.info("Пресет «%s» сохранён (id=%s)", saved.name, saved.id)
+        return await self._commit("presets")
+
+    async def apply_user_preset(self, preset_id: int) -> dict:
+        """Применить сохранённый пресет к текущей структуре."""
+        presets = await self.storage.list_presets()
+        target = next((p for p in presets if p.id == preset_id), None)
+        if target is None:
+            raise ValueError(f"Пресет id={preset_id} не найден")
+        async with self._lock:
+            self._snapshot.levels = list(target.levels)
+            self._snapshot.timer.level_index = 0
+            self._snapshot.timer.is_running = False
+            self._snapshot.timer.running_since = None
+            self._snapshot.timer.remaining_ms_at_pause = engine.level_duration_ms(
+                self._snapshot, 0
+            )
+        return await self._commit("levels")
+
+    async def delete_user_preset(self, preset_id: int) -> dict:
+        deleted = await self.storage.delete_preset(preset_id)
+        if not deleted:
+            raise ValueError(f"Пресет id={preset_id} не найден")
+        return await self._commit("presets")
+
+    # ------------------------------------------------------------------ #
     # Настройки / турнир
     # ------------------------------------------------------------------ #
     async def update_settings(self, payload: dict) -> dict:
@@ -326,6 +397,7 @@ class TournamentManager:
                 }
             )
             self._snapshot.info.started_at = None
+            self._snapshot.rebuys = 0
             if clear_players:
                 self._snapshot.players = []
         return await self._commit("state")

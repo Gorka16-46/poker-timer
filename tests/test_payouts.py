@@ -8,18 +8,13 @@ from app import engine
 from app.models import Player, TournamentSettings, TournamentSnapshot
 
 
-def snap_with_players(stacks, buyin=1000, org_percent=0, cash=0):
+def snap_with_players(stacks, buyin=1000):
     players = [
         Player(id=i + 1, name=f"P{i + 1}", seat=i + 1, stack=s)
         for i, s in enumerate(stacks)
     ]
     s = TournamentSnapshot(
-        settings=TournamentSettings(
-            start_stack=10000,
-            buyin=buyin,
-            org_percent=org_percent,
-            cash_deduction=cash,
-        )
+        settings=TournamentSettings(start_stack=10000, buyin=buyin)
     )
     s.players = players
     return s
@@ -45,28 +40,12 @@ class TestAverageStack:
 
 
 class TestPrizePool:
-    def test_prize_pool_no_fees(self):
+    def test_prize_pool_equals_gross(self):
         s = snap_with_players([10000, 10000, 10000], buyin=1000)
         fin = engine.financials(s)
         assert fin.total_buyins == 3
+        assert fin.gross_pool == pytest.approx(3000)
         assert fin.prize_pool == pytest.approx(3000)
-
-    def test_prize_pool_with_org_percent(self):
-        s = snap_with_players([10000] * 10, buyin=1000, org_percent=10)
-        fin = engine.financials(s)
-        assert fin.gross_pool == pytest.approx(10000)
-        assert fin.org_fee == pytest.approx(1000)
-        assert fin.prize_pool == pytest.approx(9000)
-
-    def test_prize_pool_with_cash_deduction(self):
-        s = snap_with_players([10000] * 10, buyin=1000, cash=500)
-        fin = engine.financials(s)
-        assert fin.prize_pool == pytest.approx(9500)
-
-    def test_prize_pool_never_negative(self):
-        s = snap_with_players([10000, 10000], buyin=1000, cash=100000)
-        fin = engine.financials(s)
-        assert fin.prize_pool >= 0
 
     def test_buyins_count_includes_rebuys_and_addons(self):
         s = snap_with_players([10000, 10000], buyin=1000)
@@ -84,6 +63,75 @@ class TestPrizePool:
         fin = engine.financials(s)
         # Деньги не уходят из турнира, даже если игрок выбыл
         assert fin.total_buyins == 3
+
+    def test_financials_without_named_players(self):
+        # Режим счётчиков: 8 игроков + 3 ребая = 11 взносов
+        s = TournamentSnapshot(
+            settings=TournamentSettings(start_stack=10000, buyin=1000, start_players=8)
+        )
+        s.rebuys = 3
+        fin = engine.financials(s)
+        assert fin.total_buyins == 11
+        assert fin.prize_pool == pytest.approx(11000)
+
+
+class TestChipsInGame:
+    """«Фишки в игре» по формуле А (по выдачам)."""
+
+    def test_players_times_start_stack(self):
+        s = TournamentSnapshot(
+            settings=TournamentSettings(start_stack=10000, start_players=9)
+        )
+        assert engine.chips_in_game(s) == 90000
+
+    def test_rebuys_add_rebuy_size(self):
+        s = TournamentSnapshot(
+            settings=TournamentSettings(start_stack=10000, start_players=9)
+        )
+        s.rebuys = 4
+        # 9 × 10000 + 4 × 10000 = 130000
+        assert engine.chips_in_game(s) == 130000
+
+    def test_custom_rebuy_size_affects_chips_and_counter(self):
+        s = TournamentSnapshot(
+            settings=TournamentSettings(
+                start_stack=10000, start_players=9, rebuy_chips=5000
+            )
+        )
+        s.rebuys = 2
+        assert engine.chips_in_game(s) == 90000 + 2 * 5000
+
+    def test_addons_add_addon_size(self):
+        s = snap_with_players([10000, 10000])
+        s.settings.addon_chips = 15000
+        engine.addon(s, 1)
+        # 2 × 10000 (входы) + 1 × 15000 (аддон)
+        assert engine.chips_in_game(s) == 35000
+
+    def test_ante_does_not_change_chips_in_game(self):
+        # Анте перекладывается из стека и новых фишек не создаёт
+        s = TournamentSnapshot(
+            settings=TournamentSettings(start_stack=10000, start_players=5)
+        )
+        s.levels = [__import__("app.models", fromlist=["Level"]).Level(
+            index=1, duration_min=20, sb=100, bb=200, ante=200
+        )]
+        s.timer.level_index = 0
+        assert engine.chips_in_game(s) == 50000
+
+    def test_state_exposes_chips_in_game(self):
+        s = TournamentSnapshot(
+            settings=TournamentSettings(start_stack=10000, start_players=6)
+        )
+        s.rebuys = 2
+        state = engine.build_state(s)
+        assert state["stats"]["chips_in_game"] == 80000
+        assert state["stats"]["active_players"] == 6
+
+    def test_players_count_prefers_named_list(self):
+        s = snap_with_players([10000, 10000, 10000])
+        s.settings.start_players = 99
+        assert engine.players_count(s) == 3
 
 
 class TestPlayerActions:

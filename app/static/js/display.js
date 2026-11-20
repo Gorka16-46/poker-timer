@@ -26,6 +26,7 @@
     statPlayers: document.getElementById("statPlayers"),
     statAverage: document.getElementById("statAverage"),
     statRebuys: document.getElementById("statRebuys"),
+    statChipsInGame: document.getElementById("statChipsInGame"),
     structureList: document.getElementById("structureList"),
     btnFullscreen: document.getElementById("btnFullscreen"),
     btnSound: document.getElementById("btnSound"),
@@ -104,6 +105,7 @@
     el.statPlayers.textContent = formatNumber(s.active_players);
     el.statAverage.textContent = formatNumber(s.average_stack);
     el.statRebuys.textContent = formatNumber(s.rebuys);
+    el.statChipsInGame.textContent = formatNumber(s.chips_in_game);
 
     renderStructure(state);
 

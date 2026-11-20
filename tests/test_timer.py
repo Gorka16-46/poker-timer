@@ -127,3 +127,71 @@ class TestWarning:
         assert engine.warning_active(snap, now=591.0) is True
         # Осталось 11 секунд
         assert engine.warning_active(snap, now=589.0) is False
+
+
+# --------------------------------------------------------------------------- #
+# Счётчики и пользовательские пресеты (ver_1.2, работа через менеджер + SQLite)
+# --------------------------------------------------------------------------- #
+class TestManagerCountersAndPresets:
+    @pytest.mark.asyncio
+    async def test_players_count_and_rebuys(self, tmp_path):
+        from app.manager import TournamentManager
+        from app.storage import Storage
+
+        mgr = TournamentManager(Storage(str(tmp_path / "test.db")))
+        await mgr.init()
+
+        state = await mgr.set_players_count(6)
+        assert state["stats"]["active_players"] == 6
+        base = state["stats"]["chips_in_game"]  # 6 × start_stack
+
+        state = await mgr.adjust_rebuys(2)
+        assert state["stats"]["rebuys"] == 2
+        rebuy_size = state["chips"]["rebuy"]
+        assert state["stats"]["chips_in_game"] == base + 2 * rebuy_size
+
+        # Отрицательный счётчик не уходит в минус
+        state = await mgr.adjust_rebuys(-10)
+        assert state["stats"]["rebuys"] == 0
+
+    @pytest.mark.asyncio
+    async def test_preset_survives_restart(self, tmp_path):
+        from app.manager import TournamentManager
+        from app.storage import Storage
+
+        db = str(tmp_path / "test.db")
+        mgr = TournamentManager(Storage(db))
+        await mgr.init()
+        await mgr.set_levels([
+            Level(index=1, duration_min=15, sb=50, bb=100, ante=100),
+            Level(index=2, duration_min=15, sb=100, bb=200, ante=200),
+        ])
+        await mgr.save_current_as_preset("Мой турнир")
+
+        # «Новый запуск»: новый менеджер поверх того же файла БД
+        mgr2 = TournamentManager(Storage(db))
+        await mgr2.init()
+        presets = await mgr2.list_presets()
+        names = [p["name"] for p in presets]
+        assert "Мой турнир" in names
+        saved = next(p for p in presets if p["name"] == "Мой турнир")
+        assert saved["levels_count"] == 2
+
+        # Применение меняет текущую структуру
+        await mgr2.set_levels([Level(index=1, duration_min=20, sb=1, bb=2)])
+        state = await mgr2.apply_user_preset(saved["id"])
+        assert [lvl["sb"] for lvl in state["levels"]] == [50, 100]
+
+        # Удаление
+        await mgr2.delete_user_preset(saved["id"])
+        assert await mgr2.list_presets() == []
+
+    @pytest.mark.asyncio
+    async def test_save_preset_requires_name(self, tmp_path):
+        from app.manager import TournamentManager
+        from app.storage import Storage
+
+        mgr = TournamentManager(Storage(str(tmp_path / "test.db")))
+        await mgr.init()
+        with pytest.raises(ValueError):
+            await mgr.save_current_as_preset("   ")
