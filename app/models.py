@@ -70,6 +70,10 @@ class TournamentSettings(BaseModel):
     cash_deduction: float = Field(default=0.0, ge=0)
     # Через сколько уровней ставить автоматический перерыв
     break_every: int = Field(default=4, ge=0)
+    # Размер ребая / аддона в фишках.
+    # None — «как стартовый стек» (подтягивается из start_stack).
+    rebuy_chips: int | None = Field(default=None, ge=0)
+    addon_chips: int | None = Field(default=None, ge=0)
 
 
 class TournamentInfo(BaseModel):

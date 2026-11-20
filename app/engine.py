@@ -317,23 +317,52 @@ def add_player(snapshot: TournamentSnapshot, name: str, seat: int | None = None)
     return player
 
 
+def rebuy_chips(snapshot: TournamentSnapshot) -> int:
+    """Размер ребая в фишках (если не задан — стартовый стек)."""
+    value = snapshot.settings.rebuy_chips
+    return snapshot.settings.start_stack if value is None else value
+
+
+def addon_chips(snapshot: TournamentSnapshot) -> int:
+    """Размер аддона в фишках (если не задан — стартовый стек)."""
+    value = snapshot.settings.addon_chips
+    return snapshot.settings.start_stack if value is None else value
+
+
 def rebuy(snapshot: TournamentSnapshot, player_id: int) -> Player | None:
+    """Ребай: докупка стартового стека после проигрыша всех фишек.
+
+    Допускается только при нулевом стеке (или после вылета). Ребай НЕ
+    прибавляется к остатку, а выставляет стек равным размеру ребая —
+    иначе игрок «докладывал» бы фишки, не проиграв свои.
+
+    Raises:
+        ValueError: если у игрока есть фишки (тогда нужен аддон).
+    """
     p = snapshot.find_player(player_id)
     if p is None:
         return None
+    if p.stack > 0 and not p.eliminated:
+        raise ValueError("Ребай возможен только при нулевом стеке — используйте аддон")
     p.rebuys += 1
-    p.stack = snapshot.settings.start_stack
-    p.eliminated = False
+    p.stack = rebuy_chips(snapshot)
+    p.eliminated = p.stack == 0
     return p
 
 
 def addon(snapshot: TournamentSnapshot, player_id: int) -> Player | None:
+    """Аддон: докупка фишек при наличии своих — прибавляется к стеку.
+
+    Raises:
+        ValueError: если игрок выбыл (сначала нужен ребай).
+    """
     p = snapshot.find_player(player_id)
     if p is None:
         return None
+    if p.eliminated or p.stack <= 0:
+        raise ValueError("Аддон доступен только игроку с фишками — сначала ребай")
     p.addons += 1
-    p.stack += snapshot.settings.start_stack
-    p.eliminated = False
+    p.stack += addon_chips(snapshot)
     return p
 
 
@@ -366,6 +395,11 @@ def build_state(snapshot: TournamentSnapshot, now: float | None = None) -> dict:
         "settings": snapshot.settings.model_dump(),
         "levels": [lvl.model_dump() for lvl in snapshot.levels],
         "players": [p.model_dump() for p in snapshot.players],
+        "chips": {
+            "start_stack": snapshot.settings.start_stack,
+            "rebuy": rebuy_chips(snapshot),
+            "addon": addon_chips(snapshot),
+        },
         "timer": {
             **snapshot.timer.model_dump(),
             "remaining_ms": rem,

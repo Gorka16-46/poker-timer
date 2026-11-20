@@ -45,9 +45,36 @@
 .logo .logo-royal { font-size: clamp(1.1rem, 1.6vw, 2rem); }
 .logo .logo-sub { font-size: clamp(0.5rem, 0.65vw, 0.8rem); margin-top: 0.15em; }
 
+/* ---------- Три колонки: статистика | таймер | структура ---------- */
+.display-body {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2.2fr) minmax(0, 1fr);
+  gap: clamp(0.8rem, 1.5vw, 1.8rem);
+  align-items: stretch;
+}
+
+.display-side {
+  display: flex;
+  min-height: 0;
+}
+.side-panel {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: clamp(0.6rem, 1.5vh, 1.2rem);
+  justify-content: center;
+  background: rgba(0,0,0,0.15);
+  border: 1px solid rgba(255,255,255,0.15);
+  border-radius: 16px;
+  padding: clamp(0.8rem, 1.8vh, 1.5rem) clamp(0.8rem, 1.4vw, 1.4rem);
+}
+
 /* ---------- Центр: уровень и таймер ---------- */
 .display-main {
-  flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -141,16 +168,7 @@
 }
 .blind-block.ante .blind-value { color: var(--gold); }
 
-/* ---------- Нижняя панель ---------- */
-.display-footer {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 1rem;
-  background: rgba(0,0,0,0.15);
-  border: 1px solid rgba(255,255,255,0.15);
-  border-radius: 16px;
-  padding: clamp(0.7rem, 1.5vh, 1.2rem) clamp(1rem, 2vw, 2rem);
-}
+/* ---------- Статистика (левая колонка) ---------- */
 .stat { text-align: center; }
 .stat-label {
   font-size: clamp(0.65rem, 0.9vw, 0.95rem);
@@ -168,6 +186,68 @@
   color: var(--text);
 }
 .stat-value.highlight { color: var(--gold); }
+
+/* ---------- Структура (правая колонка) ---------- */
+.structure-panel { justify-content: flex-start; }
+.structure-title {
+  font-size: clamp(0.65rem, 0.9vw, 0.95rem);
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--text-soft);
+  opacity: 0.75;
+  text-align: center;
+  padding-bottom: 0.4rem;
+  border-bottom: 1px solid rgba(255,255,255,0.15);
+}
+.structure-list {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: clamp(0.15rem, 0.5vh, 0.35rem);
+  overflow: hidden;
+}
+.structure-empty { opacity: 0.6; font-size: 0.85rem; text-align: center; }
+.structure-row {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: baseline;
+  gap: 0.5em;
+  padding: clamp(0.15rem, 0.45vh, 0.35rem) clamp(0.4rem, 0.7vw, 0.7rem);
+  border-radius: 8px;
+  font-size: clamp(0.7rem, 1.15vw, 1.15rem);
+  color: var(--text-soft);
+  border: 1px solid transparent;
+  transition: background 0.2s;
+}
+.structure-row .s-num {
+  font-family: var(--font-numeric);
+  font-weight: 700;
+  min-width: 1.8em;
+  opacity: 0.8;
+}
+.structure-row .s-blinds {
+  font-family: var(--font-numeric);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.structure-row .s-dur {
+  font-size: 0.75em;
+  opacity: 0.6;
+  white-space: nowrap;
+}
+.structure-row.past { opacity: 0.4; }
+.structure-row.break-row .s-blinds { color: var(--text-soft); opacity: 0.85; font-style: italic; }
+.structure-row.current {
+  background: rgba(255,216,107,0.22);
+  border-color: rgba(255,216,107,0.6);
+  color: #FFFFFF;
+  font-weight: 700;
+  opacity: 1;
+}
+.structure-row.current .s-num { color: var(--gold); opacity: 1; }
 
 /* ---------- Управляющие кнопки табло (скрыты в полноэкранном) ---------- */
 .display-controls {
@@ -192,9 +272,20 @@
 .display:fullscreen .display-controls { opacity: 0; }
 .display:fullscreen:hover .display-controls { opacity: 0.3; }
 
-/* ---------- Адаптация под вертикальные экраны / телефоны ---------- */
+/* ---------- Адаптация под узкие/вертикальные экраны ---------- */
+@media (max-width: 1024px) {
+  .display-body {
+    grid-template-columns: minmax(0, 0.9fr) minmax(0, 2fr) minmax(0, 0.9fr);
+    gap: 0.6rem;
+  }
+}
+
+/* На телефоне/узком окне бокошки уходят вниз, структура ограничена по высоте */
 @media (max-width: 720px) {
-  .display-footer { grid-template-columns: repeat(2, 1fr); }
+  .display { height: auto; min-height: 100vh; }
+  .display-body { grid-template-columns: 1fr; }
+  .display-side-left .side-panel { flex-direction: row; justify-content: space-around; }
+  .structure-panel { max-height: 40vh; }
   .logo { flex-direction: row; }
 }
 

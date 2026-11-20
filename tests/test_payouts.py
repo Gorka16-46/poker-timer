@@ -70,6 +70,7 @@ class TestPrizePool:
 
     def test_buyins_count_includes_rebuys_and_addons(self):
         s = snap_with_players([10000, 10000], buyin=1000)
+        engine.eliminate(s, 1)          # ребай возможен только с нулевым стеком
         engine.rebuy(s, 1)
         engine.addon(s, 2)
         fin = engine.financials(s)
@@ -86,17 +87,94 @@ class TestPrizePool:
 
 
 class TestPlayerActions:
-    def test_rebuy_resets_stack_and_counts(self):
+    def test_rebuy_requires_zero_stack(self):
+        # Ребай при наличии фишек запрещён — нужно использовать аддон
         s = snap_with_players([5000])
+        with pytest.raises(ValueError):
+            engine.rebuy(s, 1)
+        assert s.find_player(1).rebuys == 0
+
+    def test_rebuy_after_bust_sets_start_stack(self):
+        s = snap_with_players([5000])
+        engine.eliminate(s, 1)            # проиграл все фишки
+        p = engine.rebuy(s, 1)
+        assert p.stack == 10000           # ровно размер ребая, не «+10000»
+        assert p.rebuys == 1
+        assert p.eliminated is False
+
+    def test_rebuy_with_zero_stack_not_eliminated(self):
+        s = snap_with_players([0])
         p = engine.rebuy(s, 1)
         assert p.stack == 10000
-        assert p.rebuys == 1
+        assert p.eliminated is False
 
-    def test_addon_increases_stack(self):
+    def test_addon_adds_to_existing_stack(self):
         s = snap_with_players([5000])
         p = engine.addon(s, 1)
-        assert p.stack == 15000
+        assert p.stack == 15000           # докупка «сверху»
         assert p.addons == 1
+
+    def test_addon_forbidden_when_busted(self):
+        s = snap_with_players([5000])
+        engine.eliminate(s, 1)
+        with pytest.raises(ValueError):
+            engine.addon(s, 1)
+        assert s.find_player(1).addons == 0
+
+    def test_add_player_gets_start_stack(self):
+        s = snap_with_players([])
+        p = engine.add_player(s, "Newbie", seat=5)
+        assert p.stack == 10000
+        assert p.seat == 5
+        assert p.entries == 1
+
+
+class TestRebuyAddonSizes:
+    """Настраиваемый размер ребая и аддона (ver_1.1)."""
+
+    def test_default_sizes_equal_start_stack(self):
+        s = snap_with_players([10000])
+        assert engine.rebuy_chips(s) == 10000
+        assert engine.addon_chips(s) == 10000
+
+    def test_custom_rebuy_size_sets_stack(self):
+        s = snap_with_players([0])
+        s.settings.rebuy_chips = 5000
+        p = engine.rebuy(s, 1)
+        assert p.stack == 5000            # ровно размер ребая
+        assert p.rebuys == 1
+
+    def test_custom_addon_size(self):
+        s = snap_with_players([3000])
+        s.settings.addon_chips = 20000
+        p = engine.addon(s, 1)
+        assert p.stack == 23000
+        assert p.addons == 1
+
+    def test_rebuy_can_be_zero_size(self):
+        s = snap_with_players([0])
+        s.settings.rebuy_chips = 0
+        p = engine.rebuy(s, 1)
+        assert p.stack == 0
+        assert p.rebuys == 1
+        assert p.eliminated is True      # нулевой ребай не возвращает в игру
+
+    def test_financials_count_only_buyins_not_chips(self):
+        # Размер ребая не влияет на деньги: считается один взнос за ребай
+        s = snap_with_players([0], buyin=1000)
+        s.settings.rebuy_chips = 50000
+        engine.rebuy(s, 1)
+        fin = engine.financials(s)
+        assert fin.total_buyins == 2
+        assert fin.prize_pool == pytest.approx(2000)
+
+    def test_state_exposes_chip_sizes(self):
+        s = snap_with_players([1000])
+        s.settings.rebuy_chips = 7500
+        s.settings.addon_chips = None
+        state = engine.build_state(s)
+        assert state["chips"]["rebuy"] == 7500
+        assert state["chips"]["addon"] == 10000
 
     def test_eliminate_zeroes_stack(self):
         s = snap_with_players([5000, 5000])

@@ -35,48 +35,58 @@
     </div>
   </header>
 
-  <!-- Центр: уровень и таймер -->
-  <main class="display-main">
-    <div class="level-badge" id="levelBadge">Уровень 1</div>
+  <!-- Центр: уровень и таймер; по бокам — статистика и структура -->
+  <main class="display-body">
 
-    <div class="timer" id="timer">20:00</div>
-
-    <div class="status-row">
-      <span class="status-pill" id="statusPill">Пауза</span>
-      <span class="next-break" id="nextBreak">Перерыв: —</span>
-    </div>
-
-    <div class="blinds" id="blinds">
-      <div class="blind-block">
-        <div class="blind-label">МБ / ББ</div>
-        <div class="blind-value" id="blindValue">100 / 200</div>
+    <!-- Левая колонка: статистика турнира -->
+    <aside class="display-side display-side-left" aria-label="Статистика">
+      <div class="side-panel">
+        <div class="stat">
+          <div class="stat-label">Игроки</div>
+          <div class="stat-value" id="statPlayers">0</div>
+        </div>
+        <div class="stat">
+          <div class="stat-label">Средний стек</div>
+          <div class="stat-value" id="statAverage">0</div>
+        </div>
+        <div class="stat">
+          <div class="stat-label">Ребаи</div>
+          <div class="stat-value" id="statRebuys">0</div>
+        </div>
       </div>
-      <div class="blind-block ante">
-        <div class="blind-label">Анте (BBA)</div>
-        <div class="blind-value" id="anteValue">—</div>
+    </aside>
+
+    <!-- Центр -->
+    <section class="display-main">
+      <div class="level-badge" id="levelBadge">Уровень 1</div>
+
+      <div class="timer" id="timer">20:00</div>
+
+      <div class="status-row">
+        <span class="status-pill" id="statusPill">Пауза</span>
+        <span class="next-break" id="nextBreak">Перерыв: —</span>
       </div>
-    </div>
+
+      <div class="blinds" id="blinds">
+        <div class="blind-block">
+          <div class="blind-label">МБ / ББ</div>
+          <div class="blind-value" id="blindValue">100 / 200</div>
+        </div>
+        <div class="blind-block ante">
+          <div class="blind-label">Анте (BBA)</div>
+          <div class="blind-value" id="anteValue">—</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Правая колонка: структура уровней и перерывов -->
+    <aside class="display-side display-side-right" aria-label="Структура турнира">
+      <div class="side-panel structure-panel">
+        <div class="structure-title">Структура</div>
+        <div class="structure-list" id="structureList"></div>
+      </div>
+    </aside>
   </main>
-
-  <!-- Нижняя панель: статистика -->
-  <footer class="display-footer">
-    <div class="stat">
-      <div class="stat-label">Игроки</div>
-      <div class="stat-value" id="statPlayers">0</div>
-    </div>
-    <div class="stat">
-      <div class="stat-label">Средний стек</div>
-      <div class="stat-value" id="statAverage">0</div>
-    </div>
-    <div class="stat">
-      <div class="stat-label">Ребаи</div>
-      <div class="stat-value" id="statRebuys">0</div>
-    </div>
-    <div class="stat">
-      <div class="stat-label">Призовой фонд</div>
-      <div class="stat-value highlight" id="statPrize">0</div>
-    </div>
-  </footer>
 
   <!-- Кнопки оверлея (скрыты в полноэкранном режиме) -->
   <div class="display-controls">

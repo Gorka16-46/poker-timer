@@ -257,8 +257,10 @@ class TournamentManager:
     async def player_action(self, player_id: int, action: str) -> dict:
         async with self._lock:
             if action == "rebuy":
+                # Может бросить ValueError (если у игрока есть фишки)
                 engine.rebuy(self._snapshot, player_id)
             elif action == "addon":
+                # Может бросить ValueError (если игрок без фишек)
                 engine.addon(self._snapshot, player_id)
             elif action == "eliminate":
                 engine.eliminate(self._snapshot, player_id)
@@ -298,8 +300,14 @@ class TournamentManager:
     # ------------------------------------------------------------------ #
     async def update_settings(self, payload: dict) -> dict:
         async with self._lock:
+            # rebuy_chips/addon_chips допускают null (= «как стартовый стек»),
+            # поэтому передаём их как есть; остальные поля — только не-None.
+            nullable = ("rebuy_chips", "addon_chips")
             merged = self._snapshot.settings.model_dump()
-            merged.update({k: v for k, v in payload.items() if v is not None})
+            merged.update({
+                k: v for k, v in payload.items()
+                if v is not None or k in nullable
+            })
             self._snapshot.settings = TournamentSettings(**merged)
             if payload.get("name"):
                 self._snapshot.info.name = payload["name"]

@@ -228,13 +228,19 @@ class SettingsUpdate(BaseModel):
     org_percent: float | None = None
     cash_deduction: float | None = None
     break_every: int | None = None
+    # None трактуется как «как стартовый стек»
+    rebuy_chips: int | None = None
+    addon_chips: int | None = None
 
 
 @router.post("/settings")
 async def update_settings(request: Request, payload: SettingsUpdate) -> ActionResponse:
-    state = await manager(request).update_settings(
-        {k: v for k, v in payload.model_dump().items() if v is not None}
-    )
+
+
+
+    # exclude_unset: отличаем «поле не передано» от «передано null»
+    values = payload.model_dump(exclude_unset=True)
+    state = await manager(request).update_settings(values)
     return ActionResponse(detail="Настройки сохранены", snapshot=state)
 
 

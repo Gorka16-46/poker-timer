@@ -26,7 +26,7 @@
     statPlayers: document.getElementById("statPlayers"),
     statAverage: document.getElementById("statAverage"),
     statRebuys: document.getElementById("statRebuys"),
-    statPrize: document.getElementById("statPrize"),
+    structureList: document.getElementById("structureList"),
     btnFullscreen: document.getElementById("btnFullscreen"),
     btnSound: document.getElementById("btnSound"),
     display: document.getElementById("display"),
@@ -104,10 +104,61 @@
     el.statPlayers.textContent = formatNumber(s.active_players);
     el.statAverage.textContent = formatNumber(s.average_stack);
     el.statRebuys.textContent = formatNumber(s.rebuys);
-    el.statPrize.textContent = formatNumber(Math.round(s.prize_pool));
+
+    renderStructure(state);
 
     lastLevelIndex = cur.index;
     updateClock();
+  }
+
+  // ---------- Правая колонка: структура уровней и перерывов ----------
+  // Показываем текущий уровень и «окно» ближайших уровней вперёд,
+  // прокручивая список по мере продвижения турнира.
+  const STRUCTURE_WINDOW = 8;
+
+  function renderStructure(state) {
+    const levels = state.levels || [];
+    if (levels.length === 0) {
+      el.structureList.innerHTML = `<div class="structure-empty">Структура не задана</div>`;
+      return;
+    }
+
+    const curIdx = state.current.index;
+    // Окно: текущий уровень всегда в центре внимания (вторая строка сверху)
+    let start = Math.max(0, curIdx - 1);
+    let end = Math.min(levels.length, start + STRUCTURE_WINDOW);
+    // Если дошли до конца — сдвигаем окно назад, чтобы экран не пустел
+    if (end - start < STRUCTURE_WINDOW) {
+      start = Math.max(0, end - STRUCTURE_WINDOW);
+    }
+
+    // Сквозной номер «обычных» уровней для подписи
+    let number = levels.slice(0, start).filter((l) => l.type !== "break").length;
+
+    const rows = [];
+    for (let i = start; i < end; i++) {
+      const lvl = levels[i];
+      const isBreak = lvl.type === "break";
+      if (!isBreak) number += 1;
+
+      const cls = [];
+      if (i === curIdx) cls.push("current");
+      if (i < curIdx) cls.push("past");
+      if (isBreak) cls.push("break-row");
+
+      const num = isBreak ? "☕" : number;
+      const blinds = isBreak
+        ? `перерыв · ${lvl.duration_min} мин`
+        : `${formatNumber(lvl.sb)} / ${formatNumber(lvl.bb)}${lvl.ante ? " · " + formatNumber(lvl.ante) : ""}`;
+
+      rows.push(`
+        <div class="structure-row ${cls.join(" ")}">
+          <span class="s-num">${num}</span>
+          <span class="s-blinds">${blinds}</span>
+          <span class="s-dur">${lvl.duration_min}′</span>
+        </div>`);
+    }
+    el.structureList.innerHTML = rows.join("");
   }
 
   // ---------- Часы: локальная интерполяция между серверными тиками ----------

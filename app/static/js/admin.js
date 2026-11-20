@@ -79,6 +79,9 @@
   function renderPlayers() {
     if (!state) return;
     const players = state.players || [];
+    // Размеры ребая/аддона — для подсказок и подписей кнопок
+    const rebuySize = (state.chips && state.chips.rebuy) ?? state.settings.start_stack;
+    const addonSize = (state.chips && state.chips.addon) ?? state.settings.start_stack;
     if (players.length === 0) {
       el.playersList.innerHTML = `<div class="muted">Пока нет игроков. Добавьте первого.</div>`;
       return;
@@ -88,6 +91,10 @@
       if (p.rebuys) meta.push(`ребай ×${p.rebuys}`);
       if (p.addons) meta.push(`аддон ×${p.addons}`);
       if (p.eliminated) meta.push("выбыл");
+      // Ребай — только при нулевом стеке; аддон — только при наличии фишек
+      const busted = p.stack <= 0 || p.eliminated;
+      const rebuyDisabled = !busted;
+      const addonDisabled = busted;
       return `
         <div class="player-row ${p.eliminated ? "eliminated" : ""}" data-id="${p.id}">
           <span class="player-seat">${p.seat ? "#" + p.seat : "—"}</span>
@@ -97,8 +104,10 @@
           </div>
           <div class="player-stack">${formatNumber(p.stack)}</div>
           <div class="player-actions">
-            <button class="mini-btn" data-act="rebuy" title="Ребай">↻</button>
-            <button class="mini-btn" data-act="addon" title="Аддон">＋</button>
+            <button class="mini-btn" data-act="rebuy" title="Ребай: стек = ${formatNumber(rebuySize)}"
+              ${rebuyDisabled ? "disabled" : ""}>↻</button>
+            <button class="mini-btn" data-act="addon" title="Аддон: +${formatNumber(addonSize)}"
+              ${addonDisabled ? "disabled" : ""}>＋</button>
             <button class="mini-btn rd" data-act="eliminate" title="Вылет">✕</button>
           </div>
         </div>`;
@@ -131,6 +140,14 @@
     form.org_percent.value = s.org_percent;
     form.cash_deduction.value = s.cash_deduction;
     form.start_players.value = s.start_players;
+    // Пустое поле = «как стартовый стек» (null в настройках)
+    form.rebuy_chips.value = s.rebuy_chips === null || s.rebuy_chips === undefined ? "" : s.rebuy_chips;
+    form.addon_chips.value = s.addon_chips === null || s.addon_chips === undefined ? "" : s.addon_chips;
+    const chips = state.chips || {};
+    const rebuyHint = chips.rebuy !== undefined ? chips.rebuy : s.start_stack;
+    const addonHint = chips.addon !== undefined ? chips.addon : s.start_stack;
+    form.rebuy_chips.placeholder = `как стартовый стек (${rebuyHint})`;
+    form.addon_chips.placeholder = `как стартовый стек (${addonHint})`;
   }
   el.settingsForm.addEventListener("focusin", () => { el.settingsForm.dataset.focused = "true"; });
   el.settingsForm.addEventListener("focusout", () => {
@@ -141,6 +158,7 @@
   el.settingsForm.addEventListener("submit", async (e) => {
     e.preventDefault();
     const f = e.target;
+    const parseNullable = (v) => (v === "" || v === null ? null : Number(v));
     try {
       const res = await api("/api/settings", "POST", {
         name: f.name.value,
@@ -149,6 +167,8 @@
         org_percent: Number(f.org_percent.value),
         cash_deduction: Number(f.cash_deduction.value),
         start_players: Number(f.start_players.value),
+        rebuy_chips: parseNullable(f.rebuy_chips.value),
+        addon_chips: parseNullable(f.addon_chips.value),
       });
       el.settingsForm.dataset.focused = "false";
       if (res.snapshot) { state = res.snapshot; render(); }
