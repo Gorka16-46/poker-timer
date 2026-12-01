@@ -17,7 +17,7 @@ import webbrowser
 
 import uvicorn
 
-from app.config import DATA_DIR, HOST, PORT
+from app.config import DATA_DIR, HOST, LOG_PATH, PORT
 
 LOGGER = logging.getLogger("poker.run")
 
@@ -105,7 +105,7 @@ def main() -> None:
         level=logging.INFO,
         format="%(asctime)s %(levelname)-7s %(name)s: %(message)s",
         handlers=[
-            logging.FileHandler(DATA_DIR / "poker_timer.log", encoding="utf-8"),
+            logging.FileHandler(LOG_PATH, encoding="utf-8"),
             logging.StreamHandler(),
         ],
     )

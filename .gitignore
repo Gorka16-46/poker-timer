@@ -18,3 +18,9 @@ _*.png
 # Резервные копии базы и временные данные
 data/*.bak
 data_dbg*/
+
+# Сборка .exe
+build/
+dist/
+.venv-build/
+install.log
