@@ -20,6 +20,7 @@ from . import engine
 from .config import TICK_INTERVAL
 from .generator import generate_structure
 from .models import (
+    BonusHand,
     Level,
     Player,
     SavedPreset,
@@ -325,6 +326,33 @@ class TournamentManager:
     async def set_addons(self, value: int) -> dict:
         async with self._lock:
             self._snapshot.addons = max(0, int(value))
+        return await self._commit("settings")
+
+    async def set_bonus_hand(
+        self,
+        rank1: str,
+        suit1: str,
+        rank2: str,
+        suit2: str,
+        enabled: bool = True,
+    ) -> dict:
+        """Бонусная рука дня. На фишки и фонд не влияет — только показ на табло."""
+        async with self._lock:
+            self._snapshot.bonus_hand = BonusHand(
+                rank1=rank1,
+                suit1=suit1,
+                rank2=rank2,
+                suit2=suit2,
+                enabled=bool(enabled),
+            )
+        return await self._commit("settings")
+
+    async def clear_bonus_hand(self) -> dict:
+        """Убрать бонусную руку с табло (значение карт сохраняется)."""
+        async with self._lock:
+            self._snapshot.bonus_hand = self._snapshot.bonus_hand.model_copy(
+                update={"enabled": False}
+            )
         return await self._commit("settings")
 
     # ------------------------------------------------------------------ #

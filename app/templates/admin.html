@@ -188,6 +188,42 @@
     </div>
   </section>
 
+    <!-- Бонусная рука дня: две карты, показываются на табло внизу по центру -->
+  <section class="card bonus-card">
+    <div class="card-title-row">
+      <h2 class="card-title">Бонусная рука дня</h2>
+      <span class="badge-soft" id="bonusState">скрыта</span>
+    </div>
+    <p class="muted">Показывается на табло внизу по центру. На фишки и призовой фонд не влияет.</p>
+
+    <div class="bonus-editor">
+      <div class="bonus-slot">
+        <div class="caption">Карта 1</div>
+        <div class="bonus-controls">
+          <select class="input bonus-select" id="bonusRank1" aria-label="Ранг первой карты"></select>
+          <select class="input bonus-select" id="bonusSuit1" aria-label="Масть первой карты"></select>
+        </div>
+      </div>
+
+      <div class="bonus-preview" id="bonusPreview" aria-live="polite">
+        <!-- Карты отрисует admin.js -->
+      </div>
+
+      <div class="bonus-slot">
+        <div class="caption">Карта 2</div>
+        <div class="bonus-controls">
+          <select class="input bonus-select" id="bonusRank2" aria-label="Ранг второй карты"></select>
+          <select class="input bonus-select" id="bonusSuit2" aria-label="Масть второй карты"></select>
+        </div>
+      </div>
+    </div>
+
+    <div class="row-gap">
+      <button class="btn btn-primary" id="bonusShowBtn">Показать на табло</button>
+      <button class="btn btn-ghost" id="bonusHideBtn">Скрыть с табло</button>
+    </div>
+  </section>
+
   <section class="card danger-card">
     <h2 class="card-title">Сброс турнира</h2>
     <p class="muted">Обнуляет таймер и счётчик ребаев. Количество игроков сохраняется.</p>

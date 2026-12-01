@@ -103,6 +103,22 @@ class TimerState(BaseModel):
     level_finished: bool = False
 
 
+class BonusHand(BaseModel):
+    """Бонусная рука турнира: две карты (ранг + масть).
+
+    Показывается на табло внизу по центру. На фишки и фонд НЕ влияет:
+    это просто «рука дня», за которую дают приз.
+    """
+
+    # Ранг: 2..10, J, Q, K, A. Храним строкой — удобно для отображения.
+    rank1: str = Field(default="A", max_length=2)
+    suit1: str = Field(default="c", max_length=3)
+    rank2: str = Field(default="K", max_length=2)
+    suit2: str = Field(default="d", max_length=3)
+    # Выключено — блок на табло не показывается
+    enabled: bool = False
+
+
 class TournamentSnapshot(BaseModel):
     """Снимок всего состояния, который пишется в БД и рассылается клиентам."""
 
@@ -116,6 +132,8 @@ class TournamentSnapshot(BaseModel):
     rebuys: int = 0
     # Счётчик аддонов турнира. Влияет на «фишки в игре»: addons × addon_chips.
     addons: int = 0
+    # Бонусная рука дня (две карты). На фишки и деньги не влияет.
+    bonus_hand: BonusHand = Field(default_factory=BonusHand)
     # Актуальное «серверное время» — по нему клиент вычисляет смещение часов
     server_time: float = Field(default_factory=time.time)
 

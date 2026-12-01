@@ -215,6 +215,52 @@
 /* Когда следующих уровней нет */
 .next-level.is-last .next-level-value { opacity: 0.6; }
 
+/* ---------- Бонусная рука дня (внизу по центру) ---------- */
+.bonus-hand {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(0.8rem, 1.6vw, 1.6rem);
+  padding-top: clamp(0.3rem, 0.8vh, 0.8rem);
+  flex-wrap: nowrap;
+}
+.bonus-hand[hidden] { display: none; }
+.bonus-hand-label {
+  font-size: clamp(0.75rem, 1.1vw, 1.25rem);
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--text-soft);
+  opacity: 0.75;
+  white-space: nowrap;
+}
+.bonus-hand-cards {
+  display: flex;
+  align-items: center;
+  gap: clamp(0.4rem, 0.9vw, 0.9rem);
+}
+
+/* Игральная карта: белая, с золотой окантовкой — читается с проектора */
+.playing-card {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.02em;
+  background: #FBF8F0;
+  border: 2px solid var(--gold);
+  border-radius: clamp(6px, 0.7vw, 12px);
+  /* Пропорции реальной карты 2:3 */
+  padding: clamp(0.18em, 0.35vw, 0.3em) clamp(0.22em, 0.45vw, 0.4em);
+  font-family: var(--font-numeric);
+  font-size: clamp(1.1rem, 2.4vw, 2.8rem);
+  font-weight: 800;
+  line-height: 1;
+  box-shadow: 0 6px 24px rgba(0,0,0,0.35);
+}
+.playing-card .pc-suit { font-size: 0.95em; line-height: 1; }
+.playing-card.black { color: #141414; }
+.playing-card.red { color: #C62828; }
+
 /* ---------- Статистика (левая колонка) ---------- */
 /* Панель разбита на равные ячейки, чтобы 4 пункта заполняли колонку органично */
 .stats-panel {

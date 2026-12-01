@@ -43,6 +43,14 @@
     sChipsInGame: document.getElementById("sChipsInGame"),
     sAddons: document.getElementById("sAddons"),
     sPrize: document.getElementById("sPrize"),
+    bonusRank1: document.getElementById("bonusRank1"),
+    bonusSuit1: document.getElementById("bonusSuit1"),
+    bonusRank2: document.getElementById("bonusRank2"),
+    bonusSuit2: document.getElementById("bonusSuit2"),
+    bonusPreview: document.getElementById("bonusPreview"),
+    bonusState: document.getElementById("bonusState"),
+    bonusShowBtn: document.getElementById("bonusShowBtn"),
+    bonusHideBtn: document.getElementById("bonusHideBtn"),
   };
 
   // Локальная копия уровней (редактируется, потом сохраняется)
@@ -194,8 +202,9 @@
   });
 
   // ---------- Игроки ----------
-  function renderPlayers() {
+    function renderPlayers() {
     renderCounters();
+    renderBonusHand();
   }
 
   // ---------- Настройки ----------
@@ -490,6 +499,93 @@
       if (res.snapshot) { state = res.snapshot; render(); }
       showToast("Турнир сброшен");    } catch (e) { showToast("Ошибка: " + e.message); }
   });
+
+  // ---------- Бонусная рука дня ----------
+  const RANKS = ["A", "K", "Q", "J", "10", "9", "8", "7", "6", "5", "4", "3", "2"];
+  const SUITS = [
+    { id: "s", sym: "♠", name: "Пики", color: "black" },
+    { id: "h", sym: "♥", name: "Черви", color: "red" },
+    { id: "d", sym: "♦", name: "Бубны", color: "red" },
+    { id: "c", sym: "♣", name: "Крести", color: "black" },
+  ];
+  const SUIT = Object.fromEntries(SUITS.map((s) => [s.id, s]));
+
+  function fillBonusSelects() {
+    const options = (items, labelOf) =>
+      items.map((v) => `<option value="${v}">${labelOf(v)}</option>`).join("");
+    const rankOpts = options(RANKS, (r) => r);
+    const suitOpts = options(SUITS.map((s) => s.id), (id) => `${SUIT[id].sym} ${SUIT[id].name}`);
+    el.bonusRank1.innerHTML = rankOpts;
+    el.bonusRank2.innerHTML = rankOpts;
+    el.bonusSuit1.innerHTML = suitOpts;
+    el.bonusSuit2.innerHTML = suitOpts;
+  }
+
+  function bonusCardHtml(rank, suitId) {
+    const s = SUIT[suitId] || SUITS[0];
+    return `<span class="playing-card ${s.color}" role="img" aria-label="${rank}${s.sym}">
+        <span class="pc-rank">${rank}</span>
+        <span class="pc-suit">${s.sym}</span>
+      </span>`;
+  }
+
+  function bonusFromInputs() {
+    return {
+      rank1: el.bonusRank1.value,
+      suit1: el.bonusSuit1.value,
+      rank2: el.bonusRank2.value,
+      suit2: el.bonusSuit2.value,
+    };
+  }
+
+  function renderBonusPreview() {
+    const h = bonusFromInputs();
+    el.bonusPreview.innerHTML = bonusCardHtml(h.rank1, h.suit1) + bonusCardHtml(h.rank2, h.suit2);
+  }
+
+  function renderBonusHand() {
+    if (!state) return;
+    const h = state.bonus_hand || {};
+    // Не перетираем выбор, пока пользователь меняет карты и ещё не сохранил
+    if (!bonusDirty) {
+      el.bonusRank1.value = h.rank1 || "A";
+      el.bonusSuit1.value = h.suit1 || "c";
+      el.bonusRank2.value = h.rank2 || "K";
+      el.bonusSuit2.value = h.suit2 || "d";
+    }
+    const shown = Boolean(h.enabled);
+    el.bonusState.textContent = shown ? "показана на табло" : "скрыта";
+    el.bonusState.classList.toggle("on", shown);
+    renderBonusPreview();
+  }
+
+  let bonusDirty = false;
+  [el.bonusRank1, el.bonusSuit1, el.bonusRank2, el.bonusSuit2].forEach((sel) => {
+    sel.addEventListener("change", () => {
+      bonusDirty = true;
+      renderBonusPreview();
+    });
+  });
+
+  el.bonusShowBtn.addEventListener("click", async () => {
+    try {
+      const res = await api("/api/bonus-hand", "POST", { ...bonusFromInputs(), enabled: true });
+      bonusDirty = false;
+      if (res.snapshot) { state = res.snapshot; render(); }
+      showToast("Бонусная рука показана на табло");
+    } catch (e) { showToast("Ошибка: " + e.message); }
+  });
+
+  el.bonusHideBtn.addEventListener("click", async () => {
+    try {
+      const res = await api("/api/bonus-hand/clear", "POST");
+      bonusDirty = false;
+      if (res.snapshot) { state = res.snapshot; render(); }
+      showToast("Бонусная рука скрыта");
+    } catch (e) { showToast("Ошибка: " + e.message); }
+  });
+
+  fillBonusSelects();
 
   // ---------- Утилиты ----------
   function actionLabel(a) {

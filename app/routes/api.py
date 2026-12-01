@@ -291,6 +291,39 @@ async def update_addons(request: Request, payload: RebuysPayload) -> ActionRespo
     return ActionResponse(detail="Аддоны обновлены", snapshot=state)
 
 
+# Допустимые ранги и масти — валидируем на сервере, а не только в интерфейсе
+RANKS = {"2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K", "A"}
+SUITS = {"s", "h", "d", "c"}
+
+
+class BonusHandPayload(BaseModel):
+    rank1: str
+    suit1: str
+    rank2: str
+    suit2: str
+    enabled: bool = True
+
+
+@router.post("/bonus-hand")
+async def set_bonus_hand(request: Request, payload: BonusHandPayload) -> ActionResponse:
+    """Задать бонусную руку дня (две карты). На фишки и фонд не влияет."""
+    r1, s1 = payload.rank1.upper(), payload.suit1.lower()
+    r2, s2 = payload.rank2.upper(), payload.suit2.lower()
+    if r1 not in RANKS or r2 not in RANKS:
+        raise HTTPException(status_code=400, detail="Недопустимый ранг карты")
+    if s1 not in SUITS or s2 not in SUITS:
+        raise HTTPException(status_code=400, detail="Недопустимая масть карты")
+    state = await manager(request).set_bonus_hand(r1, s1, r2, s2, payload.enabled)
+    return ActionResponse(detail="Бонусная рука обновлена", snapshot=state)
+
+
+@router.post("/bonus-hand/clear")
+async def clear_bonus_hand(request: Request) -> ActionResponse:
+    """Убрать бонусную руку с табло."""
+    state = await manager(request).clear_bonus_hand()
+    return ActionResponse(detail="Бонусная рука скрыта", snapshot=state)
+
+
 # --------------------------------------------------------------------------- #
 # Пользовательские пресеты структуры (сохраняются между сессиями)
 # --------------------------------------------------------------------------- #

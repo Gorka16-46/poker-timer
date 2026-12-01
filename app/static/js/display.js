@@ -27,8 +27,10 @@
     statAverage: document.getElementById("statAverage"),
     statRebuys: document.getElementById("statRebuys"),
     statChipsInGame: document.getElementById("statChipsInGame"),
-    nextLevel: document.getElementById("nextLevel"),
+        nextLevel: document.getElementById("nextLevel"),
     nextLevelValue: document.getElementById("nextLevelValue"),
+    bonusHand: document.getElementById("bonusHand"),
+    bonusHandCards: document.getElementById("bonusHandCards"),
     structureList: document.getElementById("structureList"),
     btnFullscreen: document.getElementById("btnFullscreen"),
     btnSound: document.getElementById("btnSound"),
@@ -109,11 +111,42 @@
     el.statRebuys.textContent = formatNumber(s.rebuys);
     el.statChipsInGame.textContent = formatNumber(s.chips_in_game);
 
-        renderStructure(state);
+                renderStructure(state);
     renderNextLevel(state);
+    renderBonusHand(state);
 
     lastLevelIndex = cur.index;
     updateClock();
+  }
+
+  // ---------- Бонусная рука дня (внизу по центру) ----------
+  const SUIT_SYMBOL = { s: "♠", h: "♥", d: "♦", c: "♣" };
+
+  // Простая карта: ранг сверху, крупная масть снизу. Цвет — по масти.
+  function cardHtml(rank, suit) {
+    const sym = SUIT_SYMBOL[suit] || "?";
+    const color = (suit === "h" || suit === "d") ? "red" : "black";
+    const label = `${rank}${sym}`;
+    return `<span class="playing-card ${color}" role="img" aria-label="${label}">
+        <span class="pc-rank">${rank}</span>
+        <span class="pc-suit">${sym}</span>
+      </span>`;
+  }
+
+  function renderBonusHand(state) {
+    const hand = state.bonus_hand;
+    if (!hand || !hand.enabled) {
+      el.bonusHand.hidden = true;
+      return;
+    }
+    const key = `${hand.rank1}${hand.suit1}${hand.rank2}${hand.suit2}`;
+    // Перерисовываем только при смене карт: иначе innerHTML мигает каждый тик
+    if (el.bonusHandCards.dataset.key !== key) {
+      el.bonusHandCards.innerHTML =
+        cardHtml(hand.rank1, hand.suit1) + cardHtml(hand.rank2, hand.suit2);
+      el.bonusHandCards.dataset.key = key;
+    }
+    el.bonusHand.hidden = false;
   }
 
   // ---------- Следующий уровень под текущими блайндами ----------

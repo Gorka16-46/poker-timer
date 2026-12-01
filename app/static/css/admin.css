@@ -244,3 +244,58 @@
 .preset-buttons { display: flex; gap: 0.5rem; flex-wrap: wrap; }
 .preset { flex: 1; min-width: 130px; display: flex; flex-direction: column; align-items: flex-start; font-size: 0.85rem; }
 .preset-sub { font-size: 0.7rem; opacity: 0.7; font-weight: 400; }
+
+/* ---------- Бонусная рука дня ---------- */
+.bonus-card .badge-soft {
+  font-size: 0.72rem;
+  padding: 0.2em 0.7em;
+  border-radius: 999px;
+  background: rgba(255,255,255,0.10);
+  border: 1px solid rgba(255,255,255,0.25);
+  color: var(--text-soft);
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+}
+.bonus-card .badge-soft.on {
+  background: rgba(76, 175, 80, 0.25);
+  border-color: rgba(76, 175, 80, 0.6);
+  color: #C8F0C8;
+}
+.bonus-editor {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  flex-wrap: wrap;
+  margin: 0.8rem 0;
+}
+.bonus-slot { display: flex; flex-direction: column; gap: 0.35rem; }
+.bonus-controls { display: flex; gap: 0.4rem; }
+.bonus-select { min-width: 74px; padding: 0.45rem 0.5rem; }
+.bonus-preview {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  padding: 0 0.4rem;
+}
+
+/* Карта в превью — те же пропорции и цвета, что на табло, но мельче */
+.bonus-card .playing-card,
+.bonus-preview .playing-card {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: #FBF8F0;
+  border: 2px solid var(--gold);
+  border-radius: 8px;
+  padding: 0.15em 0.3em;
+  font-family: var(--font-numeric);
+  font-size: 1.5rem;
+  font-weight: 800;
+  line-height: 1;
+  box-shadow: 0 3px 12px rgba(0,0,0,0.3);
+}
+.bonus-preview .playing-card .pc-suit { font-size: 0.95em; line-height: 1; }
+.bonus-preview .playing-card.black { color: #141414; }
+.bonus-preview .playing-card.red { color: #C62828; }

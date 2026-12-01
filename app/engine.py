@@ -469,5 +469,6 @@ def build_state(snapshot: TournamentSnapshot, now: float | None = None) -> dict:
             "paid_places": fin.paid_places,
         },
         "next_break": brk,
+        "bonus_hand": snapshot.bonus_hand.model_dump(),
         "server_time": now,
     }
