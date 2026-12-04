@@ -211,15 +211,20 @@ class TestManagerCountersAndPresets:
 
     @pytest.mark.asyncio
     async def test_set_players_count_any_value(self, tmp_path):
-        # Значение не залипает на стартовом: можно поставить любое
+        # Значение не залипает на стартовом: можно поставить любое.
+        # players_count = «осталось в игре»; set_players_count задаёт
+        # изначальное число и подрезает оставшихся до него.
         from app.manager import TournamentManager
         from app.storage import Storage
 
         mgr = TournamentManager(Storage(str(tmp_path / "test.db")))
         await mgr.init()
-        for value in (7, 12, 3, 0, 18):
+        # Растём от меньшего к большему; затем проверим отдельно,
+        # что оставшиеся подрезаются при уменьшении изначального числа
+        for value in (7, 3, 0, 12, 18):
             state = await mgr.set_players_count(value)
-            assert state["stats"]["active_players"] == value
+            assert state["stats"]["players_start"] == value
+            assert state["stats"]["players_left"] <= value
 
     @pytest.mark.asyncio
     async def test_reset_zeroes_rebuys_and_addons(self, tmp_path):

@@ -44,7 +44,7 @@ class TestPrizePool:
 
     def test_prize_pool_equals_gross(self):
         s = TournamentSnapshot(
-            settings=TournamentSettings(start_stack=10000, buyin=1000, start_players=3)
+            settings=TournamentSettings(start_stack=10000, buyin=1000, players_start=3, players_left=3)
         )
         fin = engine.financials(s)
         assert fin.total_buyins == 3
@@ -54,7 +54,7 @@ class TestPrizePool:
     def test_buyins_count_players_and_rebuys(self):
         # 2 игрока + 2 ребая = 4 взноса (аддоны отдельным счётчиком в фонд не входят)
         s = TournamentSnapshot(
-            settings=TournamentSettings(start_stack=10000, buyin=1000, start_players=2)
+            settings=TournamentSettings(start_stack=10000, buyin=1000, players_start=2, players_left=2)
         )
         s.rebuys = 2
         fin = engine.financials(s)
@@ -64,7 +64,7 @@ class TestPrizePool:
     def test_buyins_do_not_depend_on_eliminations(self):
         # Деньги не уходят из турнира: число игроков — это счётчик, а не «живые»
         s = TournamentSnapshot(
-            settings=TournamentSettings(start_stack=10000, buyin=1000, start_players=3)
+            settings=TournamentSettings(start_stack=10000, buyin=1000, players_start=3, players_left=3)
         )
         fin = engine.financials(s)
         assert fin.total_buyins == 3
@@ -72,7 +72,7 @@ class TestPrizePool:
     def test_financials_without_named_players(self):
         # Режим счётчиков: 8 игроков + 3 ребая = 11 взносов
         s = TournamentSnapshot(
-            settings=TournamentSettings(start_stack=10000, buyin=1000, start_players=8)
+            settings=TournamentSettings(start_stack=10000, buyin=1000, players_start=8, players_left=8)
         )
         s.rebuys = 3
         fin = engine.financials(s)
@@ -85,13 +85,13 @@ class TestChipsInGame:
 
     def test_players_times_start_stack(self):
         s = TournamentSnapshot(
-            settings=TournamentSettings(start_stack=10000, start_players=9)
+            settings=TournamentSettings(start_stack=10000, players_start=9, players_left=9)
         )
         assert engine.chips_in_game(s) == 90000
 
     def test_rebuys_add_rebuy_size(self):
         s = TournamentSnapshot(
-            settings=TournamentSettings(start_stack=10000, start_players=9)
+            settings=TournamentSettings(start_stack=10000, players_start=9, players_left=9)
         )
         s.rebuys = 4
         # 9 × 10000 + 4 × 10000 = 130000
@@ -100,7 +100,7 @@ class TestChipsInGame:
     def test_custom_rebuy_size_affects_chips_and_counter(self):
         s = TournamentSnapshot(
             settings=TournamentSettings(
-                start_stack=10000, start_players=9, rebuy_chips=5000
+                start_stack=10000, players_start=9, players_left=9, rebuy_chips=5000
             )
         )
         s.rebuys = 2
@@ -110,7 +110,7 @@ class TestChipsInGame:
         # Аддон считается как счётчик турнира × размер аддона
         s = TournamentSnapshot(
             settings=TournamentSettings(
-                start_stack=10000, start_players=2, addon_chips=15000
+                start_stack=10000, players_start=2, players_left=2, addon_chips=15000
             )
         )
         s.addons = 1
@@ -121,7 +121,8 @@ class TestChipsInGame:
         # Докупка поимённому игроку сама по себе НЕ меняет счётчик турнира:
         # счётчик аддонов = 0, значит «фишки в игре» = игроки × стартовый стек
         s = snap_with_players([10000, 10000])
-        s.settings.start_players = 2
+        s.settings.players_start = 2
+        s.settings.players_left = 2
         engine.addon(s, 1)                # стек игрока вырос до 20000
         assert s.addons == 0
         assert engine.chips_in_game(s) == 20000
@@ -129,14 +130,15 @@ class TestChipsInGame:
     def test_addon_counter_decoupled_from_player_stacks(self):
         # Руководитель увеличивает счётчик аддонов — только он и влияет
         s = snap_with_players([10000, 10000])
-        s.settings.start_players = 2
+        s.settings.players_start = 2
+        s.settings.players_left = 2
         s.addons = 2
         # 2 входа × 10000 + 2 аддона × 10000 = 40000
         assert engine.chips_in_game(s) == 40000
 
     def test_counter_adjustments_never_negative(self):
         s = TournamentSnapshot(
-            settings=TournamentSettings(start_stack=10000, start_players=3)
+            settings=TournamentSettings(start_stack=10000, players_start=3, players_left=3)
         )
         s.rebuys = 0
         s.addons = 0
@@ -146,7 +148,7 @@ class TestChipsInGame:
     def test_ante_does_not_change_chips_in_game(self):
         # Анте перекладывается из стека и новых фишек не создаёт
         s = TournamentSnapshot(
-            settings=TournamentSettings(start_stack=10000, start_players=5)
+            settings=TournamentSettings(start_stack=10000, players_start=5, players_left=5)
         )
         s.levels = [__import__("app.models", fromlist=["Level"]).Level(
             index=1, duration_min=20, sb=100, bb=200, ante=200
@@ -156,7 +158,7 @@ class TestChipsInGame:
 
     def test_state_exposes_chips_in_game(self):
         s = TournamentSnapshot(
-            settings=TournamentSettings(start_stack=10000, start_players=6)
+            settings=TournamentSettings(start_stack=10000, players_start=6, players_left=6)
         )
         s.rebuys = 2
         state = engine.build_state(s)
@@ -166,8 +168,11 @@ class TestChipsInGame:
     def test_players_count_ignores_legacy_named_list(self):
         # Счётчик из панели — главный; оставшийся поимённый список не влияет
         s = snap_with_players([10000, 10000, 10000])
-        s.settings.start_players = 99
+        s.settings.players_start = 99
+        s.settings.players_left = 99
         assert engine.players_count(s) == 99
+        # Изначальное число отдельно: оно задаёт фишки в игре
+        assert engine.players_start(s) == 99
 
 
 class TestPlayerActions:
@@ -246,7 +251,8 @@ class TestRebuyAddonSizes:
     def test_financials_count_only_buyins_not_chips(self):
         # Размер ребая не влияет на деньги: считается один взнос за ребай
         s = snap_with_players([0], buyin=1000)
-        s.settings.start_players = 1
+        s.settings.players_start = 1
+        s.settings.players_left = 1
         s.settings.rebuy_chips = 50000
         engine.rebuy(s, 1)
         s.rebuys = 1
@@ -279,7 +285,8 @@ class TestRebuyAddonSizes:
 class TestBuildState:
     def test_build_state_contains_computed_fields(self):
         s = snap_with_players([10000, 10000])
-        s.settings.start_players = 2
+        s.settings.players_start = 2
+        s.settings.players_left = 2
         state = engine.build_state(s)
         assert "stats" in state
         assert state["stats"]["active_players"] == 2

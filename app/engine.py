@@ -229,12 +229,13 @@ def chips_in_play(snapshot: TournamentSnapshot) -> int:
 
 
 def average_stack(snapshot: TournamentSnapshot) -> float:
-    """Средний стек = все фишки в игре / число игроков за столами.
+    """Средний стек = все фишки в игре / число оставшихся игроков.
 
-    Считается по счётчикам, а не по поимённым стекам: в панели ведётся
-    число игроков, ребаев и аддонов, а не стеки каждого игрока.
+    Делим на ОСТАВШИХСЯ: при вылете игрока фишки остаются на столе, но
+    делятся на меньшее число людей — поэтому средний стек растёт, как и в
+    реальном турнире. Если за столом уже никого (все выбыли), возвращаем 0.
     """
-    count = players_count(snapshot)
+    count = players_left(snapshot)
     if not count:
         return 0.0
     return chips_in_game(snapshot) / count
@@ -263,29 +264,50 @@ def total_addons(snapshot: TournamentSnapshot) -> int:
 
 
 def players_count(snapshot: TournamentSnapshot) -> int:
-    """Сколько игроков за столами.
+    """Сколько игроков за столами (осталось в игре).
 
-    Источник истины — счётчик из панели (`settings.start_players`, кнопки +/−).
+    Источник истины — счётчик `settings.players_left` из панели.
     Поимённый список, если он остался в сохранённых данных, на это число
     НЕ влияет: иначе счётчик «залипал» бы и кнопки не работали.
     """
-    return int(snapshot.settings.start_players or 0)
+    return players_left(snapshot)
+
+
+def players_start(snapshot: TournamentSnapshot) -> int:
+    """Сколько игроков было за столом изначально.
+
+    Это база для «фишек в игре» и призового фонда: именно столько выдано
+    стартовых стеков и столько взносов собрано.
+    """
+    return max(0, int(snapshot.settings.players_start or 0))
+
+
+def players_left(snapshot: TournamentSnapshot) -> int:
+    """Сколько игроков осталось в игре. Не может быть больше изначального."""
+    left = max(0, int(snapshot.settings.players_left or 0))
+    return min(left, players_start(snapshot))
+
+
+def players_eliminated(snapshot: TournamentSnapshot) -> int:
+    """Сколько игроков выбыло."""
+    return max(0, players_start(snapshot) - players_left(snapshot))
 
 
 def chips_in_game(snapshot: TournamentSnapshot) -> int:
     """Общее количество фишек в игре (формула А — по выдачам).
 
-    ``игроки × стартовый стек + ребаи × размер ребая + аддоны × размер аддона``
+    ``изначальное число игроков × стартовый стек + ребаи × размер ребая
+    + аддоны × размер аддона``
 
-    Ребаи и аддоны берутся из счётчиков турнира (кнопки +/− в панели).
-    Именно они увеличивают число фишек в игре — поэтому при докупке через
-    поимённого игрока счётчик нужно увеличивать вручную, иначе цифра
-    останется прежней.
+    Считается по ИЗНАЧАЛЬНОМУ числу игроков, а не по оставшемуся: при
+    вылете игрока фишки не исчезают со стола, а переходят к победителю
+    раздачи. Поэтому «фишки в игре» — величина постоянная, пока не
+    добавляют ребаи и аддоны.
 
     Анте в формулу не входит: она перекладывается из стека в пот и не создаёт
-    новых фишек. При вылете игрока число не уменьшается — фишки уходят другому.
+    новых фишек.
     """
-    players = players_count(snapshot)
+    players = players_start(snapshot)
     entries = players * snapshot.settings.start_stack
     rebuys = int(snapshot.rebuys or 0) * rebuy_chips(snapshot)
     addons = int(snapshot.addons or 0) * addon_chips(snapshot)
@@ -295,11 +317,12 @@ def chips_in_game(snapshot: TournamentSnapshot) -> int:
 def financials(snapshot: TournamentSnapshot) -> Financials:
     """Денежная сводка: сколько взносов собрано и какой из них призовой фонд.
 
-    Взносы считаются по счётчикам панели: игроки + ребаи. Поимённый список,
-    если он остался от старых версий, в расчёт не берётся.
+    Взносы считаются по ИЗНАЧАЛЬНОМУ числу игроков: вылет не возвращает
+    взнос и не уменьшает фонд. Поимённый список, если он остался от старых
+    версий, в расчёт не берётся.
     """
     s = snapshot.settings
-    players = players_count(snapshot)
+    players = players_start(snapshot)
     # Без поимённого списка: игроки + ребаи (каждый — один взнос)
     total_buyins = players + int(snapshot.rebuys or 0)
     active = players
@@ -313,33 +336,55 @@ def financials(snapshot: TournamentSnapshot) -> Financials:
     )
 
 
+def format_duration_ms(ms: int) -> str:
+    """«12 ч 34 мин» / «1 ч 05 мин» / «34 мин». Для больших интервалов.
+
+    Секунды намеренно не показываем: время до перерыва может быть 5-6 часов
+    вперёд, и «04:12:37» мельтешило бы цифрами каждую секунду.
+    """
+    total_min = max(0, int(ms) // MS_IN_MIN)
+    hours, minutes = divmod(total_min, 60)
+    if hours <= 0:
+        return f"{minutes} мин"
+    return f"{hours} ч {minutes:02d} мин"
+
+
 def next_break_info(
     snapshot: TournamentSnapshot, now: float | None = None
 ) -> dict[str, object] | None:
-    """Когда следующий перерыв: имя, через сколько уровней, остаток до него в мс."""
+    """Когда следующий перерыв: имя, через сколько уровней и сколько времени.
+
+    `ms_until` — остаток текущего уровня плюс длительности всех уровней до
+    перерыва (сам перерыв не входит). Клиент считает время сам, локально
+    интерполируя его между тиками, поэтому перерыв «тикает» каждую секунду.
+
+    `time_until` — готовый текст вроде «1 ч 05 мин»; клиент использует его,
+    только если серверный расчёт недоступен.
+    """
     now = time.time() if now is None else now
     if not snapshot.levels:
         return None
-    levels_between = 0
     total_ms = remaining_ms(snapshot.timer, now)
     for i in range(snapshot.timer.level_index + 1, len(snapshot.levels)):
         lvl = snapshot.levels[i]
         if lvl.type == LevelType.BREAK:
-            # учитываем пройденные уровни до перерыва
+            # Сколько уровней пройдёт до перерыва (сам перерыв не считаем)
             levels_before = sum(
                 1
                 for j in range(snapshot.timer.level_index + 1, i)
                 if snapshot.levels[j].type == LevelType.REGULAR
             )
+            # Время до перерыва: остаток текущего + длительности пропущенных
+            ms_until = total_ms + sum(
+                snapshot.levels[j].duration_min * MS_IN_MIN
+                for j in range(snapshot.timer.level_index + 1, i)
+            )
             return {
                 "name": lvl.display_name(),
                 "levels_away": levels_before + 1,
-                "ms_until": total_ms + sum(
-                    snapshot.levels[j].duration_min * MS_IN_MIN
-                    for j in range(snapshot.timer.level_index + 1, i)
-                ),
+                "ms_until": ms_until,
+                "time_until": format_duration_ms(ms_until),
             }
-        levels_between += 1
     return None
 
 
@@ -458,6 +503,9 @@ def build_state(snapshot: TournamentSnapshot, now: float | None = None) -> dict:
         },
         "stats": {
             "active_players": players_count(snapshot),
+            "players_start": players_start(snapshot),
+            "players_left": players_left(snapshot),
+            "players_eliminated": players_eliminated(snapshot),
             "chips_in_play": chips_in_play(snapshot),
             "chips_in_game": chips_in_game(snapshot),
             "average_stack": round(average_stack(snapshot)),
@@ -469,6 +517,7 @@ def build_state(snapshot: TournamentSnapshot, now: float | None = None) -> dict:
             "paid_places": fin.paid_places,
         },
         "next_break": brk,
+        "next_break_ms": brk["ms_until"] if brk else None,
         "bonus_hand": snapshot.bonus_hand.model_dump(),
         "server_time": now,
     }

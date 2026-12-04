@@ -13,10 +13,14 @@
     miniLevel: document.getElementById("miniLevel"),
     miniTimer: document.getElementById("miniTimer"),
     miniBlinds: document.getElementById("miniBlinds"),
-    playersCount: document.getElementById("playersCount"),
-    playersPlus: document.getElementById("playersPlus"),
-    playersMinus: document.getElementById("playersMinus"),
-    playersCountMeta: document.getElementById("playersCountMeta"),
+        playersStart: document.getElementById("playersStart"),
+    playersStartPlus: document.getElementById("playersStartPlus"),
+    playersStartMinus: document.getElementById("playersStartMinus"),
+    playersStartHint: document.getElementById("playersStartHint"),
+    playersLeft: document.getElementById("playersLeft"),
+    playersLeftPlus: document.getElementById("playersLeftPlus"),
+    playersLeftMinus: document.getElementById("playersLeftMinus"),
+    playersLeftHint: document.getElementById("playersLeftHint"),
     rebuysCount: document.getElementById("rebuysCount"),
     rebuysPlus: document.getElementById("rebuysPlus"),
     rebuysMinus: document.getElementById("rebuysMinus"),
@@ -86,7 +90,7 @@
       : `${formatNumber(level.sb)} / ${formatNumber(level.bb)} / ${level.ante ? formatNumber(level.ante) : "—"}`;
 
     const s = state.stats;
-    el.sActive.textContent = formatNumber(s.active_players);
+        el.sActive.textContent = `${formatNumber(s.players_left)}/${formatNumber(s.players_start)}`;
     el.sAverage.textContent = formatNumber(s.average_stack);
     el.sRebuys.textContent = formatNumber(s.rebuys);
     el.sChipsInGame.textContent = formatNumber(s.chips_in_game);
@@ -111,18 +115,23 @@
     input.addEventListener("blur", () => { input.dataset.dirty = "false"; }, { once: true });
   }
 
-  function renderCounters() {
+    function renderCounters() {
     if (!state) return;
-    if (!shouldSkipSync(el.playersCount)) {
-      el.playersCount.value = state.stats.active_players;
-      el.playersCount.dataset.dirty = "false";
+    const st = state.stats;
+    if (!shouldSkipSync(el.playersStart)) {
+      el.playersStart.value = st.players_start;
+      el.playersStart.dataset.dirty = "false";
+    }
+    if (!shouldSkipSync(el.playersLeft)) {
+      el.playersLeft.value = st.players_left;
+      el.playersLeft.dataset.dirty = "false";
     }
     if (!shouldSkipSync(el.rebuysCount)) {
-      el.rebuysCount.value = state.stats.rebuys;
+      el.rebuysCount.value = st.rebuys;
       el.rebuysCount.dataset.dirty = "false";
     }
     if (!shouldSkipSync(el.addonsCount)) {
-      el.addonsCount.value = state.stats.addons;
+      el.addonsCount.value = st.addons;
       el.addonsCount.dataset.dirty = "false";
     }
     const chips = state.chips || {};
@@ -130,21 +139,36 @@
     const addonSize = chips.addon ?? state.settings.start_stack;
     el.rebuysHint.textContent = `Размер ребая: ${formatNumber(rebuySize)} фишек`;
     el.addonsHint.textContent = `Размер аддона: ${formatNumber(addonSize)} фишек`;
-    if (el.playersCountMeta) {
-      el.playersCountMeta.textContent =
-        `В среднем на игрока: ${formatNumber(state.stats.average_stack)} фишек`;
-    }
+
+    // Подписи под полями — короткое объяснение, на что влияет каждое
+    el.playersStartHint.textContent =
+      `${formatNumber(st.chips_in_game)} фишек выдано: ${st.players_start} × ${formatNumber(state.settings.start_stack)}`;
+    el.playersLeftHint.textContent =
+      `Выбыло: ${st.players_eliminated} · в среднем ${formatNumber(st.average_stack)} фишек`;
+
+    // Кнопка «−» у оставшихся блокируется на нуле — вопрос 5
+    el.playersLeftMinus.disabled = st.players_left <= 0;
+    el.playersLeftPlus.disabled = st.players_left >= st.players_start;
+    el.playersStartMinus.disabled = st.players_start <= 0;
   }
 
-  async function setPlayersCount(count) {
+  async function setPlayersStart(count) {
     const value = Math.max(0, Math.floor(Number(count) || 0));
     try {
-      const res = await api("/api/players-count", "POST", { count: value });
+      const res = await api("/api/players-start", "POST", { count: value });
       if (res.snapshot) { state = res.snapshot; render(); }
     } catch (e) { showToast("Ошибка: " + e.message); }
   }
 
-  async function changeRebuys(delta) {
+  async function setPlayersLeft(count) {
+    const value = Math.max(0, Math.floor(Number(count) || 0));
+    try {
+      const res = await api("/api/players-left", "POST", { count: value });
+      if (res.snapshot) { state = res.snapshot; render(); }
+    } catch (e) { showToast("Ошибка: " + e.message); }
+  }
+
+    async function changeRebuys(delta) {
     try {
       const res = await api("/api/rebuys", "POST", { delta });
       if (res.snapshot) { state = res.snapshot; render(); }
@@ -160,19 +184,33 @@
     } catch (e) { showToast("Ошибка: " + e.message); }
   }
 
-  // Игроки: кнопки важнее поля — берём значение из поля, а не из состояния
-  el.playersPlus.addEventListener("click", async () => {
-    const current = Number(el.playersCount.value) || 0;
-    await setPlayersCount(current + 1);
+    // Игроки: кнопки важнее поля — берём значение из поля, а не из состояния
+  el.playersStartPlus.addEventListener("click", async () => {
+    const current = Number(el.playersStart.value) || 0;
+    await setPlayersStart(current + 1);
   });
-  el.playersMinus.addEventListener("click", async () => {
-    const current = Number(el.playersCount.value) || 0;
-    await setPlayersCount(current - 1);
+  el.playersStartMinus.addEventListener("click", async () => {
+    const current = Number(el.playersStart.value) || 0;
+    await setPlayersStart(current - 1);
   });
-  el.playersCount.addEventListener("input", () => markDirty(el.playersCount));
-  el.playersCount.addEventListener("change", () => {
-    el.playersCount.dataset.dirty = "false";
-    setPlayersCount(el.playersCount.value);
+  el.playersStart.addEventListener("input", () => markDirty(el.playersStart));
+  el.playersStart.addEventListener("change", () => {
+    el.playersStart.dataset.dirty = "false";
+    setPlayersStart(el.playersStart.value);
+  });
+
+  el.playersLeftPlus.addEventListener("click", async () => {
+    const current = Number(el.playersLeft.value) || 0;
+    await setPlayersLeft(current + 1);
+  });
+  el.playersLeftMinus.addEventListener("click", async () => {
+    const current = Number(el.playersLeft.value) || 0;
+    await setPlayersLeft(current - 1);
+  });
+  el.playersLeft.addEventListener("input", () => markDirty(el.playersLeft));
+  el.playersLeft.addEventListener("change", () => {
+    el.playersLeft.dataset.dirty = "false";
+    setPlayersLeft(el.playersLeft.value);
   });
 
   el.rebuysPlus.addEventListener("click", () => changeRebuys(1));

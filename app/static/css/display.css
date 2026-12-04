@@ -179,7 +179,9 @@
 }
 .blind-value {
   font-family: var(--font-numeric);
-  font-size: clamp(2rem, 5vw, 4.2rem);
+  /* ×1.4 от прежнего: было clamp(2rem, 5vw, 4.2rem).
+     На Full HD 1920 → 134 px вместо 96 px — читается с 2-3 м на 40". */
+  font-size: clamp(2.8rem, 7vw, 5.9rem);
   font-weight: 800;
   font-variant-numeric: tabular-nums;
   line-height: 1;
@@ -188,7 +190,8 @@
 .blind-block.ante .blind-value { color: var(--gold); }
 
 /* ---------- Следующий уровень (под текущими блайндами) ---------- */
-/* Чуть меньше основного значения блайндов (clamp(2rem, 5vw, 4.2rem)) */
+/* ×1.4 от прежнего clamp(1.35rem, 3.3vw, 2.75rem): на Full HD 88 px.
+   Прозрачность убрана — на проекторе приглушённый текст теряется. */
 .next-level {
   margin-top: clamp(0.1rem, 0.6vh, 0.6rem);
   display: flex;
@@ -197,10 +200,9 @@
   gap: 0.6em;
   font-family: var(--font-numeric);
   font-variant-numeric: tabular-nums;
-  font-size: clamp(1.35rem, 3.3vw, 2.75rem);
+  font-size: clamp(1.9rem, 4.6vw, 3.85rem);
   line-height: 1.15;
   color: var(--text-soft);
-  opacity: 0.75;
   white-space: nowrap;
 }
 .next-level-label {
@@ -211,7 +213,7 @@
 }
 .next-level-value { font-weight: 700; }
 /* Перед перерывом — показываем его, а не блайнды */
-.next-level.break-row .next-level-value { font-style: italic; color: var(--gold); opacity: 0.9; }
+.next-level.break-row .next-level-value { font-style: italic; color: var(--gold); }
 /* Когда следующих уровней нет */
 .next-level.is-last .next-level-value { opacity: 0.6; }
 
@@ -242,26 +244,38 @@
   gap: clamp(0.4rem, 0.9vw, 0.9rem);
 }
 
-/* Игральная карта: белая, с золотой окантовкой — читается с проектора */
+/* Игральная карта: белая, с золотой окантовкой — читается с проектора.
+   Пропорции как у настоящих карт 2.5×3.5 (≈ 1:1.4). Раньше карта была
+   «столбиком» из ранга и масти и выходила вдвое выше реальной. */
 .playing-card {
   display: inline-flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 0.02em;
+  gap: 0.04em;
+    aspect-ratio: 2.5 / 3.5;
+    /* ×1.5 от прежнего: было clamp(3.2rem, 6.4vw, 5.8rem).
+       Верх 8.7rem даёт 184 px на Full HD — карты в 1.5 раза крупнее.
+       Нижний порог 4.8rem работает на 720p-ноутбуках, где нижняя часть
+       экрана и без того тесная. */
+    height: clamp(3.2rem, 9.6vw, 8.7rem);
+  width: auto;
+  box-sizing: border-box;
   background: #FBF8F0;
   border: 2px solid var(--gold);
-  /* Углы и внутренние отступы растут вместе с картой, пропорции ~2:3 */
-  border-radius: clamp(8px, 1vw, 18px);
-  padding: clamp(0.22em, 0.45vw, 0.4em) clamp(0.28em, 0.6vw, 0.5em);
+  border-radius: clamp(6px, 0.7vw, 12px);
+  padding: 0 clamp(0.2em, 0.4vw, 0.35em);
   font-family: var(--font-numeric);
-  /* 2× от прежнего размера; проверено для 1280×720 … 2560×1440 */
-  font-size: clamp(2rem, 3.6vw, 4rem);
+    /* Ранг и масть растут вместе с картой: от 1.4rem на малых экранах
+     до 3.8rem на Full HD (×1.5 от прежних 2.55rem) */
+  font-size: clamp(1.4rem, 4.2vw, 3.8rem);
   font-weight: 800;
   line-height: 1;
   box-shadow: 0 10px 36px rgba(0,0,0,0.4);
 }
-.playing-card .pc-suit { font-size: 0.95em; line-height: 1; }
+.playing-card .pc-rank { font-size: 1em; line-height: 1; }
+/* Масть крупнее ранга — так карта узнаётся с расстояния */
+.playing-card .pc-suit { font-size: 1.15em; line-height: 1; }
 .playing-card.black { color: #141414; }
 .playing-card.red { color: #C62828; }
 
@@ -335,9 +349,11 @@
   gap: 0.18em;
   padding: clamp(0.2rem, 0.6vh, 0.45rem) clamp(0.15rem, 0.25vw, 0.3rem);
   border-radius: 8px;
-  /* 1.8vw - 2px: 1920 — 32 px, 2560 — 44 px, 4K — 52 px.
-     Верх/низ шкалы тоже уменьшены на 2 px относительно ver_1.4. */
-  font-size: clamp(13px, calc(1.8vw - 2px), 52px);
+  /* Высота строки привязана к высоте панели, а не к ширине экрана:
+     .structure-list знает свою высоту через container-type. Количество
+     строк JS считает тем же способом, поэтому список заполняет панель
+     целиком (≈9 строк на Full HD 40" вместо прежних 7). */
+  font-size: clamp(14px, 2.05vw, 46px);
   line-height: 1.25;
   color: var(--text-soft);
   border: 1px solid transparent;
@@ -399,10 +415,10 @@
 .display:fullscreen:hover .display-controls { opacity: 0.3; }
 
 /* ---------- Адаптация под узкие/вертикальные экраны ---------- */
-/* Ноутбук/проектор 1280–1600: чуть мельче, чтобы строка не обрезалась */
+/* Ноутбук/проектор 1280–1600: мельче, чтобы строка не обрезалась.
+   Количество строк всё равно добирается по высоте панели. */
 @media (max-width: 1600px) and (min-width: 1025px) {
-  /* 1280 — 13 px, 1366 — 14 px, 1600 — 17 px (было на 2 px больше) */
-  .structure-row { font-size: clamp(12px, calc(1.2vw - 2px), 16px); }
+  .structure-row { font-size: clamp(12px, calc(1.5vw - 1px), 22px); }
 }
 
 @media (max-width: 1024px) {

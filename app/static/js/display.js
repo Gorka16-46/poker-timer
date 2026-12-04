@@ -68,9 +68,11 @@
 
     el.name.textContent = state.info.name || "Турнир";
 
-    // Бейдж уровня
+        // Бейдж уровня: на перерыве — ОДНО слово «Перерыв».
+    // Раньше сюда подставлялось имя уровня из структуры («Перерыв 15 мин»),
+    // а строка статуса добавляла ещё «Идёт/Пауза» — получалось два слова.
     if (isBreak) {
-      el.levelBadge.textContent = level.display_name || "Перерыв";
+      el.levelBadge.textContent = "Перерыв";
       el.levelBadge.classList.add("break");
     } else {
       el.levelBadge.textContent = `Уровень ${cur.number}`;
@@ -97,26 +99,54 @@
       el.statusPill.className = "status-pill off";
     }
 
-    // Следующий перерыв
-    if (state.next_break) {
-      el.nextBreak.textContent = `Перерыв ${state.next_break.name} — через ${state.next_break.levels_away} ур.`;
+        // Следующий перерыв: показываем ВРЕМЯ до него, а не число уровней.
+    // Текст статуса дублирует бейдж «Перерыв» — поэтому во время перерыва
+    // строка пустая, чтобы на экране не было двух «Перерыв».
+    if (isBreak) {
+      el.nextBreak.textContent = "";
+    } else if (state.next_break) {
+      el.nextBreak.textContent = "До перерыва: --";
     } else {
       el.nextBreak.textContent = "Перерывы не запланированы";
     }
 
-    // Статистика
+    // Статистика: «13/15» — осталось в игре / было изначально
     const s = state.stats;
-    el.statPlayers.textContent = formatNumber(s.active_players);
+    el.statPlayers.textContent =
+      `${formatNumber(s.players_left)}/${formatNumber(s.players_start)}`;
     el.statAverage.textContent = formatNumber(s.average_stack);
     el.statRebuys.textContent = formatNumber(s.rebuys);
     el.statChipsInGame.textContent = formatNumber(s.chips_in_game);
 
-                renderStructure(state);
+    renderStructure(state);
     renderNextLevel(state);
     renderBonusHand(state);
 
     lastLevelIndex = cur.index;
     updateClock();
+    updateNextBreak();
+  }
+
+  // ---------- Время до перерыва: часы и минуты, обновляется каждую секунду ----------
+  // Сервер присылает ms_until на момент расчёта. Локально вычитаем, сколько
+  // прошло с server_time, — так значение «тикает» между серверными тиками.
+  function updateNextBreak() {
+    if (!latest) return;
+    const next = latest.next_break;
+    if (!next || latest.current.is_break) return;
+
+    const passedMs = (Date.now() / 1000 + clockOffset - latest.server_time) * 1000;
+    const leftMs = Math.max(0, next.ms_until - passedMs);
+    el.nextBreak.textContent = `До перерыва: ${formatDurationHuman(leftMs)}`;
+  }
+
+  // «2 ч 05 мин» / «34 мин». Секунды не нужны: интервал может быть часами.
+  function formatDurationHuman(ms) {
+    const totalMin = Math.floor(ms / 60000);
+    const h = Math.floor(totalMin / 60);
+    const m = totalMin % 60;
+    if (h <= 0) return `${m} мин`;
+    return `${h} ч ${String(m).padStart(2, "0")} мин`;
   }
 
   // ---------- Бонусная рука дня (внизу по центру) ----------
@@ -174,10 +204,13 @@
       `${formatCompact(next.sb)} / ${formatCompact(next.bb)}${ante}`;
   }
 
-  // ---------- Правая колонка: структура уровней и перерывов ----------
-  // Показываем текущий уровень и «окно» ближайших уровней вперёд,
-  // прокручивая список по мере продвижения турнира.
-  const STRUCTURE_WINDOW = 8;
+    // ---------- Правая колонка: структура уровней и перерывов ----------
+  // Окно НЕ фиксировано по числу строк — оно заполняет всю высоту панели.
+  // Количество строк считается из реальной высоты и высоты одной строки,
+  // поэтому на Full HD помещается столько, сколько визуально влезает.
+
+  // «С контекстом»: на экране всегда есть один пройденный уровень сверху,
+  // текущий — вторым. Значит сверху уходит 2 строки, остальное — вперёд.
 
   // Компактный формат для узкой колонки: 999 999 → 999К, 15 000 → 15К.
   // Полные числа с разделителями вроде «999 999 / 999 999 · 999 999»
@@ -192,6 +225,20 @@
     return `${val.replace(/\.0$/, "").replace(".", ",")}К`;
   }
 
+  // Сколько строк реально помещается в панель. Считаем от высоты одной
+  // строки (включая gap), а не от предположения «8 строк».
+  function visibleRowCount() {
+    const list = el.structureList;
+    const height = list.clientHeight;
+    if (!height) return 8; // панель ещё не отрисована — безопасный дефолт
+    const row = list.querySelector(".structure-row");
+    if (!row) return 8;
+    const gap = parseFloat(getComputedStyle(list).rowGap || "0") || 0;
+    const rowHeight = row.getBoundingClientRect().height + gap;
+    if (rowHeight <= 0) return 8;
+    return Math.max(1, Math.floor(height / rowHeight));
+  }
+
   function renderStructure(state) {
     const levels = state.levels || [];
     if (levels.length === 0) {
@@ -200,12 +247,16 @@
     }
 
     const curIdx = state.current.index;
-    // Окно: текущий уровень всегда в центре внимания (вторая строка сверху)
-    let start = Math.max(0, curIdx - 1);
-    let end = Math.min(levels.length, start + STRUCTURE_WINDOW);
-    // Если дошли до конца — сдвигаем окно назад, чтобы экран не пустел
-    if (end - start < STRUCTURE_WINDOW) {
-      start = Math.max(0, end - STRUCTURE_WINDOW);
+    const total = levels.length;
+    const rowsToShow = visibleRowCount();
+
+    // Окно «с контекстом»: один уровень назад сверху, дальше — вперёд.
+    // В конце турнира окно прижимается к концу, чтобы экран не пустел.
+    const CONTEXT_ROWS = 1;
+    let start = Math.max(0, curIdx - CONTEXT_ROWS);
+    let end = Math.min(total, start + rowsToShow);
+    if (end - start < rowsToShow) {
+      start = Math.max(0, end - rowsToShow);
     }
 
     // Сквозной номер «обычных» уровней для подписи
@@ -235,7 +286,18 @@
         </div>`);
     }
     el.structureList.innerHTML = rows.join("");
+
+    // Шрифт настроен на «столько-то строк по высоте»: если строк не хватает
+    // на всю панель (турнир почти закончился), растягивать нечего.
+    el.structureList.classList.toggle("is-full", rows.length >= rowsToShow);
   }
+
+  // При изменении размера окна число видимых строк меняется — перерисовываем
+  let resizeTimer = null;
+  window.addEventListener("resize", () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => { if (latest) renderStructure(latest); }, 150);
+  });
 
   // ---------- Часы: локальная интерполяция между серверными тиками ----------
   function updateClock() {
@@ -264,6 +326,9 @@
   }
 
   setInterval(updateClock, 250);
+  // Перерыв считаем реже: точность до секунды не нужна, а текст «1 ч 05 мин»
+  // меняется раз в минуту — перерисовывать его 4 раза в секунду незачем
+  setInterval(updateNextBreak, 1000);
 
   // ---------- Toast ----------
   let toastTimer = null;
@@ -334,10 +399,11 @@
 
   // ---------- Превью-режим, если сервер недоступен ----------
   setTimeout(() => {
-    if (!latest) {
+        if (!latest) {
       el.timer.textContent = "20:00";
       el.blindValue.textContent = "100 / 200";
       el.anteValue.textContent = "200";
+      el.nextBreak.textContent = "До перерыва: 1 ч 05 мин";
     }
   }, 3000);
 })();

@@ -266,6 +266,23 @@ async def set_players_count(request: Request, payload: PlayersCountPayload) -> A
     return ActionResponse(detail="Количество игроков обновлено", snapshot=state)
 
 
+@router.post("/players-start")
+async def set_players_start(request: Request, payload: PlayersCountPayload) -> ActionResponse:
+    """Изначальное число игроков: база для фишек в игре и фонда."""
+    state = await manager(request).set_players_start(payload.count)
+    return ActionResponse(detail="Изначальное число игроков задано", snapshot=state)
+
+
+@router.post("/players-left")
+async def set_players_left(request: Request, payload: PlayersCountPayload) -> ActionResponse:
+    """Сколько игроков осталось в игре (на фишки НЕ влияет)."""
+    try:
+        state = await manager(request).set_players_left(payload.count)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return ActionResponse(detail="Оставшиеся игроки обновлены", snapshot=state)
+
+
 class RebuysPayload(BaseModel):
     delta: int | None = None
     value: int | None = None

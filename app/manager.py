@@ -50,6 +50,7 @@ class TournamentManager:
         loaded = await self.storage.load()
         if loaded is not None:
             self._snapshot = loaded
+            self._migrate_players_fields()
             logger.info("Состояние восстановлено из БД (%d уровней, %d игроков)",
                         len(loaded.levels), len(loaded.players))
         else:
@@ -61,6 +62,25 @@ class TournamentManager:
             self._advance_offline()
 
         await self.storage.save(self._snapshot)
+
+    def _migrate_players_fields(self) -> None:
+        """Разложить старое поле `start_players` на новую пару.
+
+        До ver_1.7 было одно поле: и «сколько игроков», и множитель фишек
+        в игре. Теперь их два: изначальное число и оставшееся. В старых
+        базах второго нет, поэтому оба берём из старого — иначе при
+        первом же запуске счётчик обнулился бы и фишки «исчезли».
+        """
+        s = self._snapshot.settings
+        legacy = int(s.start_players or 0)
+        if s.players_start == 0 and legacy > 0:
+            s.players_start = legacy
+        if s.players_left == 0:
+            s.players_left = legacy
+        # Вылетевших больше, чем садилось, — значит данные битые: чиним
+        if s.players_left > s.players_start:
+            s.players_left = s.players_start
+        s.start_players = s.players_start
 
     def _default_snapshot(self) -> TournamentSnapshot:
         levels = build_preset("normal") or []
@@ -301,9 +321,62 @@ class TournamentManager:
     # Счётчики турнира (без поимённой рассадки)
     # ------------------------------------------------------------------ #
     async def set_players_count(self, count: int) -> dict:
-        """Сколько игроков за столами (вручную, без имён и мест)."""
+        """Сколько игроков за столами (вручную, без имён и мест).
+
+        Совместимость со старым API: считаем, что меняют ИЗНАЧАЛЬНОЕ число.
+        Если за столом «осталось» больше нового изначального — подрезаем.
+        """
+        value = max(0, int(count))
         async with self._lock:
-            self._snapshot.settings.start_players = max(0, int(count))
+            s = self._snapshot.settings
+            s.players_start = value
+            s.start_players = value
+            if s.players_left > value:
+                s.players_left = value
+        return await self._commit("settings")
+
+    async def set_players_start(self, count: int) -> dict:
+        """Задать изначальное число игроков (влияет на фишки и фонд)."""
+        value = max(0, int(count))
+        async with self._lock:
+            s = self._snapshot.settings
+            s.players_start = value
+            s.start_players = value
+            if s.players_left > value:
+                s.players_left = value
+        return await self._commit("settings")
+
+    async def set_players_left(self, count: int) -> dict:
+        """Задать, сколько игроков осталось в игре.
+
+        На «фишки в игре» НЕ влияет — только на средний стек и на счётчик
+        «13/15». Ограничено снизу нулём, сверху — изначальным числом.
+
+        Raises:
+            ValueError: в турнире не задано изначальное число игроков
+                (иначе непонятно, от чего отсчитывать).
+        """
+        async with self._lock:
+            s = self._snapshot.settings
+            start = int(s.players_start or 0)
+            if start <= 0:
+                raise ValueError(
+                    "Сначала укажите, сколько игроков было изначально"
+                )
+            s.players_left = max(0, min(int(count), start))
+        return await self._commit("settings")
+
+    async def player_eliminated(self) -> dict:
+        """Вычесть одного выбывшего игрока из числа оставшихся.
+
+        Raises:
+            ValueError: если игроков уже не осталось (некуда вычитать).
+        """
+        async with self._lock:
+            s = self._snapshot.settings
+            if s.players_left <= 0:
+                raise ValueError("В игре уже не осталось игроков")
+            s.players_left -= 1
         return await self._commit("settings")
 
     async def adjust_rebuys(self, delta: int) -> dict:
@@ -438,8 +511,15 @@ class TournamentManager:
             self._snapshot.info.started_at = None
             self._snapshot.rebuys = 0
             self._snapshot.addons = 0
+            # Новый турнир — все игроки снова за столом
+            self._snapshot.settings.players_left = (
+                self._snapshot.settings.players_start
+            )
             if clear_players:
                 self._snapshot.players = []
+                self._snapshot.settings.players_start = 0
+                self._snapshot.settings.start_players = 0
+                self._snapshot.settings.players_left = 0
         return await self._commit("state")
 
     # ------------------------------------------------------------------ #
