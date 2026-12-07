@@ -189,27 +189,60 @@
 }
 .blind-block.ante .blind-value { color: var(--gold); }
 
-/* ---------- Следующий уровень (под текущими блайндами) ---------- */
-/* ×1.4 от прежнего clamp(1.35rem, 3.3vw, 2.75rem): на Full HD 88 px.
+/* ---------- Анте: мелким шрифтом по центру под МБ / ББ ---------- */
+/* Было отдельной колонкой рядом с блайндами с тем же крупным шрифтом.
+   Теперь — отдельная строка по центру под блайндами, в 2.5 раза мельче
+   основного значения (на Full HD: 134px → 54px). */
+.ante-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 0.5em;
+  margin-top: clamp(0.2rem, 0.8vh, 0.8rem);
+  font-family: var(--font-numeric);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+.ante-row-label {
+  font-family: var(--font-main, inherit);
+  font-size: clamp(0.75rem, 1.15vw, 1.15rem);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--text-soft);
+  opacity: 0.8;
+}
+.ante-row-value {
+  font-size: clamp(1.1rem, 2.8vw, 2.36rem);
+  font-weight: 800;
+  color: var(--gold);
+}
+/* Анте нет — строка не занимает место */
+.ante-row.is-empty { display: none; }
+
+/* ---------- Следующий уровень (под анте) ---------- */
+/* ÷1.5 от прежнего clamp(1.9rem, 4.6vw, 3.85rem): на Full HD 59 px.
    Прозрачность убрана — на проекторе приглушённый текст теряется. */
 .next-level {
-  margin-top: clamp(0.1rem, 0.6vh, 0.6rem);
+  margin-top: clamp(0.1rem, 0.5vh, 0.5rem);
   display: flex;
   align-items: baseline;
   justify-content: center;
   gap: 0.6em;
   font-family: var(--font-numeric);
   font-variant-numeric: tabular-nums;
-  font-size: clamp(1.9rem, 4.6vw, 3.85rem);
+  font-size: clamp(1.27rem, 3.07vw, 2.57rem);
   line-height: 1.15;
   color: var(--text-soft);
   white-space: nowrap;
 }
 .next-level-label {
-  font-size: 0.62em;
-  letter-spacing: 0.18em;
+  /* Мельче основного текста строки: теперь строка «Далее» сама мелкая,
+     поэтому коэффициент подобран, чтобы подпись не сливалась с числами */
+  font-size: 0.78em;
+  letter-spacing: 0.14em;
   text-transform: uppercase;
-  opacity: 0.85;
+  opacity: 0.9;
 }
 .next-level-value { font-weight: 700; }
 /* Перед перерывом — показываем его, а не блайнды */
@@ -346,14 +379,18 @@
      всё оставшееся место отдано блайндам */
   grid-template-columns: 1.35em minmax(0, 1fr) 2.05em;
   align-items: baseline;
-  gap: 0.18em;
+  /* Зазор между колонками (номер / блайнды / время) уменьшен в 3 раза:
+     было 0.18em, теперь 0.06em — столбцы стоят плотнее */
+  gap: 0.06em;
   padding: clamp(0.2rem, 0.6vh, 0.45rem) clamp(0.15rem, 0.25vw, 0.3rem);
   border-radius: 8px;
-  /* Высота строки привязана к высоте панели, а не к ширине экрана:
-     .structure-list знает свою высоту через container-type. Количество
-     строк JS считает тем же способом, поэтому список заполняет панель
-     целиком (≈9 строк на Full HD 40" вместо прежних 7). */
-  font-size: clamp(14px, 2.05vw, 46px);
+    /* Размер строки структуры фиксирован — 26px на всех разрешениях.
+     Количество строк считает JS по реальной высоте панели, поэтому
+     список всё равно заполняет её целиком. */
+  font-size: 26px;
+  /* Межбуквенный интервал сжат: та же причина — числа и так идут
+     плотно (tabular-nums), лишний трекинг раздвигал их */
+  letter-spacing: -0.01em;
   line-height: 1.25;
   color: var(--text-soft);
   border: 1px solid transparent;
@@ -418,7 +455,8 @@
 /* Ноутбук/проектор 1280–1600: мельче, чтобы строка не обрезалась.
    Количество строк всё равно добирается по высоте панели. */
 @media (max-width: 1600px) and (min-width: 1025px) {
-  .structure-row { font-size: clamp(12px, calc(1.5vw - 1px), 22px); }
+  /* Шрифт структуры фиксирован (26px) — здесь только ослабляем прочие
+     адаптации; отдельного правила для .structure-row больше нет. */
 }
 
 @media (max-width: 1024px) {
@@ -431,7 +469,7 @@
 /* На телефоне/узком окне бокошки уходят вниз, структура ограничена по высоте */
 /* Совсем небольшие экраны: главное — чтобы строка влезла целиком (-2 px) */
 @media (max-width: 1100px) {
-  .structure-row { font-size: clamp(7px, calc(1.2vw - 2px), 11px); gap: 0.12em; }
+  .structure-row { gap: 0.05em; }
 }
 
 @media (max-width: 720px) {
@@ -450,3 +488,57 @@
 @media (prefers-reduced-motion: reduce) {
   .timer.warning { animation: none; color: #FFE9A8; }
 }
+
+/* ---------- Выбор звуков на табло ---------- */
+/* Скрыт по умолчанию (hidden), показывается кнопкой «звук» или клавишей S.
+   Стоит в правом нижнем углу, не перекрывает таймер и бонусную руку. */
+.sound-picker {
+  position: fixed;
+  right: 1.2rem;
+  bottom: 4.2rem;
+  z-index: 60;
+  background: rgba(18, 16, 12, 0.94);
+  border: 1px solid rgba(212, 167, 44, 0.55);
+  border-radius: 10px;
+  padding: 0.7rem 0.85rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.55);
+  color: #e9e3d4;
+  font-size: 0.85rem;
+}
+.sound-picker[hidden] { display: none; }
+.sound-picker-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.sound-picker-row label {
+  min-width: 8.5rem;
+  opacity: 0.75;
+}
+.sound-picker select {
+  background: rgba(255, 255, 255, 0.08);
+  color: inherit;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 6px;
+  padding: 0.28rem 0.45rem;
+  font: inherit;
+  cursor: pointer;
+}
+.sound-picker select option {
+  background: #1a1815;
+  color: #e9e3d4;
+}
+.picker-btn {
+  background: rgba(255, 255, 255, 0.09);
+  border: 1px solid rgba(212, 167, 44, 0.55);
+  color: inherit;
+  border-radius: 6px;
+  padding: 0.28rem 0.55rem;
+  cursor: pointer;
+  font: inherit;
+  line-height: 1;
+}
+.picker-btn:hover { background: rgba(212, 167, 44, 0.22); }

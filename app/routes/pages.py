@@ -29,6 +29,14 @@ async def display(request: Request) -> HTMLResponse:
     )
 
 
+@router.get("/audio", response_class=HTMLResponse)
+async def audio(request: Request) -> HTMLResponse:
+    """Страница прослушивания звуков: выбрать вариант отсчёта и смены уровня."""
+    return templates.TemplateResponse(
+        request=request, name="audio.html", context={}
+    )
+
+
 @router.get("/admin", response_class=HTMLResponse)
 async def admin(request: Request) -> HTMLResponse:
     """Панель управления турниром (телефон/ноутбук)."""

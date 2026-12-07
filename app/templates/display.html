@@ -75,21 +75,24 @@
       </div>
 
             <div class="blinds" id="blinds">
-        <div class="blind-block">
-          <div class="blind-label">МБ / ББ</div>
-          <div class="blind-value" id="blindValue">100 / 200</div>
-        </div>
-        <div class="blind-block ante">
-          <div class="blind-label">Анте (BBA)</div>
-          <div class="blind-value" id="anteValue">—</div>
-        </div>
-      </div>
+              <div class="blind-block">
+                <div class="blind-label">МБ / ББ</div>
+                <div class="blind-value" id="blindValue">100 / 200</div>
+              </div>
+            </div>
 
-      <!-- Следующий уровень: мелким шрифтом под текущими блайндами -->
-      <div class="next-level" id="nextLevel">
-        <span class="next-level-label">Далее:</span>
-        <span class="next-level-value" id="nextLevelValue">—</span>
-      </div>
+            <!-- Анте: мелким шрифтом по центру под блайндами -->
+            <div class="ante-row" id="anteRow">
+              <span class="ante-row-label">Анте (BBA):</span>
+              <span class="ante-row-value" id="anteValue">—</span>
+            </div>
+
+            <!-- Следующий уровень: мелким шрифтом под анте -->
+            <div class="next-level" id="nextLevel">
+              <span class="next-level-label">Далее:</span>
+              <span class="next-level-value" id="nextLevelValue">—</span>
+            </div>
+
     </section>
 
     <!-- Правая колонка: структура уровней и перерывов -->
@@ -107,10 +110,35 @@
     <span class="bonus-hand-cards" id="bonusHandCards"></span>
   </footer>
 
+  <!-- Выбор звуков прямо с табло: выбор сохраняется на этом устройстве -->
+  <div class="sound-picker" id="soundPicker" hidden>
+    <div class="sound-picker-row">
+      <label for="countdownSound">Последние 5 сек</label>
+      <select id="countdownSound">
+        <option value="metronome">Метроном</option>
+        <option value="gong">Гонг</option>
+        <option value="siren">Сирена</option>
+        <option value="bell">Колокольчик</option>
+      </select>
+      <button class="picker-btn" id="previewCountdown" type="button" title="Прослушать">▶</button>
+    </div>
+    <div class="sound-picker-row">
+      <label for="levelSound">Смена уровня</label>
+      <select id="levelSound">
+        <option value="fanfare">Фанфара</option>
+        <option value="chord">Аккорд</option>
+        <option value="whistle">Свисток</option>
+        <option value="knocks">Три удара</option>
+      </select>
+      <button class="picker-btn" id="previewLevel" type="button" title="Прослушать">▶</button>
+    </div>
+  </div>
+
   <!-- Кнопки оверлея (скрыты в полноэкранном режиме) -->
-  <div class="display-controls">
+    <div class="display-controls">
+    <button class="btn-round" id="btnSoundPicker" title="Звуки (S)">♪</button>
     <button class="btn-round" id="btnFullscreen" title="Полный экран (F)">⛶</button>
-    <button class="btn-round" id="btnSound" title="Звук вкл/выкл">🔇</button>
+    <button class="btn-round" id="btnSound" title="Звук вкл/выкл (M)">🔇</button>
   </div>
 
   <div class="toast" id="toast"></div>

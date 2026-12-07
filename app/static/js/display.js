@@ -9,10 +9,25 @@
   const { formatClock, formatNumber } = window.PokerUtil;
   const Audio = window.PokerAudio;
 
+  // Выбранные на странице /audio варианты звуков.
+  // Ключ тот же, что в audio-preview.js; если ничего не выбрано —
+  // метроном для отсчёта и фанфара для смены уровня.
+  (function applySavedAudioChoice() {
+    try {
+      const raw = localStorage.getItem("poker.audio.variants");
+      if (!raw) return;
+      const saved = JSON.parse(raw);
+      if (saved.countdown) Audio.setCountdownVariant(saved.countdown);
+      if (saved.level) Audio.setLevelVariant(saved.level);
+    } catch (e) { /* приватный режим / битый JSON — работаем на умолчаниях */ }
+  })();
+
   let latest = null;          // последнее состояние с сервера
   let clockOffset = 0;        // server_time - local_time (сек)
   let lastLevelIndex = -1;
   let lastWarningState = false;
+  // Секунда, на которую уже сыграли тик (0 — вне зоны последних секунд)
+  let lastCountdownSecond = 0;
   let soundEnabled = false;
 
   const el = {
@@ -21,8 +36,15 @@
     timer: document.getElementById("timer"),
     statusPill: document.getElementById("statusPill"),
     nextBreak: document.getElementById("nextBreak"),
-    blindValue: document.getElementById("blindValue"),
+        blindValue: document.getElementById("blindValue"),
     anteValue: document.getElementById("anteValue"),
+    anteRow: document.getElementById("anteRow"),
+    soundPicker: document.getElementById("soundPicker"),
+    countdownSound: document.getElementById("countdownSound"),
+    levelSound: document.getElementById("levelSound"),
+    previewCountdown: document.getElementById("previewCountdown"),
+    previewLevel: document.getElementById("previewLevel"),
+    btnSoundPicker: document.getElementById("btnSoundPicker"),
     statPlayers: document.getElementById("statPlayers"),
     statAverage: document.getElementById("statAverage"),
     statRebuys: document.getElementById("statRebuys"),
@@ -40,19 +62,21 @@
 
   // ---------- Канал синхронизации ----------
   const channel = new window.PokerChannel({
-    onState: (state, type) => {
+        onState: (state, type) => {
       clockOffset = state.server_time - Date.now() / 1000;
 
-      // Смена уровня → звук
+      // Смена уровня → выбранный звук уровня (см. /audio)
       if (latest && state.current.index !== latest.current.index) {
-        if (soundEnabled) Audio.levelChangeSound();
+        if (soundEnabled) Audio.levelChangeVariantSound();
       }
       latest = state;
       render(state);
 
-      // Обработка флага «уровень закончился» (пришёл с событием tick)
+      // Событие «уровень закончился»: отдельный сигнал «время вышло».
+      // Автоматический переход уже озвучен выше, поэтому здесь играем
+      // только финальный сигнал обратного отсчёта, а не второй «переход».
       if (type === "level_changed" && soundEnabled) {
-        Audio.levelEndSound();
+        Audio.countdownEnd();
       }
     },
     onStatus: (status) => {
@@ -79,14 +103,18 @@
       el.levelBadge.classList.remove("break");
     }
 
-    // Блайнды
+        // Блайнды и анте. Анте вынесено отдельной мелкой строкой под блайндами
+    // и по центру; если анте нет — строка не занимает места вовсе.
     if (isBreak) {
       el.blindValue.textContent = "—";
       el.anteValue.textContent = "—";
+      el.anteRow.classList.add("is-empty");
       el.timer.classList.add("break");
     } else {
       el.blindValue.textContent = `${formatNumber(level.sb)} / ${formatNumber(level.bb)}`;
-      el.anteValue.textContent = level.ante > 0 ? formatNumber(level.ante) : "—";
+      const hasAnte = level.ante > 0;
+      el.anteValue.textContent = hasAnte ? formatNumber(level.ante) : "—";
+      el.anteRow.classList.toggle("is-empty", !hasAnte);
       el.timer.classList.remove("break");
     }
 
@@ -179,7 +207,7 @@
     el.bonusHand.hidden = false;
   }
 
-  // ---------- Следующий уровень под текущими блайндами ----------
+    // ---------- Следующий уровень под текущими блайндами ----------
   // Показываем ближайший следующий уровень; если он перерыв — сам перерыв.
   function renderNextLevel(state) {
     const levels = state.levels || [];
@@ -199,98 +227,87 @@
       return;
     }
 
-    const ante = next.ante ? ` · ${formatCompact(next.ante)}` : "";
+    // Без анте: в структуре и здесь анте больше не дублируется
     el.nextLevelValue.textContent =
-      `${formatCompact(next.sb)} / ${formatCompact(next.bb)}${ante}`;
+      `${formatNumber(next.sb)} / ${formatNumber(next.bb)}`;
   }
 
     // ---------- Правая колонка: структура уровней и перерывов ----------
-  // Окно НЕ фиксировано по числу строк — оно заполняет всю высоту панели.
-  // Количество строк считается из реальной высоты и высоты одной строки,
-  // поэтому на Full HD помещается столько, сколько визуально влезает.
+    // Окно НЕ фиксировано по числу строк — оно заполняет всю высоту панели.
+    // Количество строк считается из реальной высоты и высоты одной строки,
+    // поэтому на Full HD помещается столько, сколько визуально влезает.
 
-  // «С контекстом»: на экране всегда есть один пройденный уровень сверху,
-  // текущий — вторым. Значит сверху уходит 2 строки, остальное — вперёд.
+    // «С контекстом»: на экране всегда есть один пройденный уровень сверху,
+    // текущий — вторым. Значит сверху уходит 2 строки, остальное — вперёд.
 
-  // Компактный формат для узкой колонки: 999 999 → 999К, 15 000 → 15К.
-  // Полные числа с разделителями вроде «999 999 / 999 999 · 999 999»
-  // физически не влезают в колонку Full HD при читаемом размере шрифта.
-  function formatCompact(n) {
-    if (n === null || n === undefined) return "—";
-    const num = Number(n);
-    if (num < 1000) return String(num);
-    if (num % 1000 === 0) return `${Math.round(num / 1000)}К`;
-    const val = (num / 1000).toFixed(1);
-    // 999 950 → 999,9К; отбрасываем незначащий ноль: 15,0К → 15К
-    return `${val.replace(/\.0$/, "").replace(".", ",")}К`;
-  }
+    // Числа показываем ПОЛНОСТЬЮ (10000, а не 10К): колонка узкая, но
+    // шрифт уменьшен, поэтому «25 000 / 50 000» помещается.
 
-  // Сколько строк реально помещается в панель. Считаем от высоты одной
-  // строки (включая gap), а не от предположения «8 строк».
-  function visibleRowCount() {
-    const list = el.structureList;
-    const height = list.clientHeight;
-    if (!height) return 8; // панель ещё не отрисована — безопасный дефолт
-    const row = list.querySelector(".structure-row");
-    if (!row) return 8;
-    const gap = parseFloat(getComputedStyle(list).rowGap || "0") || 0;
-    const rowHeight = row.getBoundingClientRect().height + gap;
-    if (rowHeight <= 0) return 8;
-    return Math.max(1, Math.floor(height / rowHeight));
-  }
-
-  function renderStructure(state) {
-    const levels = state.levels || [];
-    if (levels.length === 0) {
-      el.structureList.innerHTML = `<div class="structure-empty">Структура не задана</div>`;
-      return;
+    // Сколько строк реально помещается в панель. Считаем от высоты одной
+    // строки (включая gap), а не от предположения «8 строк».
+    function visibleRowCount() {
+      const list = el.structureList;
+      const height = list.clientHeight;
+      if (!height) return 8; // панель ещё не отрисована — безопасный дефолт
+      const row = list.querySelector(".structure-row");
+      if (!row) return 8;
+      const gap = parseFloat(getComputedStyle(list).rowGap || "0") || 0;
+      const rowHeight = row.getBoundingClientRect().height + gap;
+      if (rowHeight <= 0) return 8;
+      return Math.max(1, Math.floor(height / rowHeight));
     }
 
-    const curIdx = state.current.index;
-    const total = levels.length;
-    const rowsToShow = visibleRowCount();
+    function renderStructure(state) {
+      const levels = state.levels || [];
+      if (levels.length === 0) {
+        el.structureList.innerHTML = `<div class="structure-empty">Структура не задана</div>`;
+        return;
+      }
 
-    // Окно «с контекстом»: один уровень назад сверху, дальше — вперёд.
-    // В конце турнира окно прижимается к концу, чтобы экран не пустел.
-    const CONTEXT_ROWS = 1;
-    let start = Math.max(0, curIdx - CONTEXT_ROWS);
-    let end = Math.min(total, start + rowsToShow);
-    if (end - start < rowsToShow) {
-      start = Math.max(0, end - rowsToShow);
+      const curIdx = state.current.index;
+      const total = levels.length;
+      const rowsToShow = visibleRowCount();
+
+      // Окно «с контекстом»: один уровень назад сверху, дальше — вперёд.
+      // В конце турнира окно прижимается к концу, чтобы экран не пустел.
+      const CONTEXT_ROWS = 1;
+      let start = Math.max(0, curIdx - CONTEXT_ROWS);
+      let end = Math.min(total, start + rowsToShow);
+      if (end - start < rowsToShow) {
+        start = Math.max(0, end - rowsToShow);
+      }
+
+      // Сквозной номер «обычных» уровней для подписи
+      let number = levels.slice(0, start).filter((l) => l.type !== "break").length;
+
+      const rows = [];
+      for (let i = start; i < end; i++) {
+        const lvl = levels[i];
+        const isBreak = lvl.type === "break";
+        if (!isBreak) number += 1;
+
+        const cls = [];
+        if (i === curIdx) cls.push("current");
+        if (i < curIdx) cls.push("past");
+        if (isBreak) cls.push("break-row");
+
+        const num = isBreak ? "☕" : number;
+        // Только блайнды: анте не показываем. Числа — полностью, без «К».
+        const blinds = isBreak
+          ? `перерыв · ${lvl.duration_min} мин`
+          : `${formatNumber(lvl.sb)} / ${formatNumber(lvl.bb)}`;
+
+        rows.push(`
+          <div class="structure-row ${cls.join(" ")}">
+            <span class="s-num">${num}</span>
+            <span class="s-blinds">${blinds}</span>
+            <span class="s-dur">${lvl.duration_min}′</span>
+          </div>`);
+      }
+      el.structureList.innerHTML = rows.join("");
+
+      el.structureList.classList.toggle("is-full", rows.length >= rowsToShow);
     }
-
-    // Сквозной номер «обычных» уровней для подписи
-    let number = levels.slice(0, start).filter((l) => l.type !== "break").length;
-
-    const rows = [];
-    for (let i = start; i < end; i++) {
-      const lvl = levels[i];
-      const isBreak = lvl.type === "break";
-      if (!isBreak) number += 1;
-
-      const cls = [];
-      if (i === curIdx) cls.push("current");
-      if (i < curIdx) cls.push("past");
-      if (isBreak) cls.push("break-row");
-
-      const num = isBreak ? "☕" : number;
-      const blinds = isBreak
-        ? `перерыв · ${lvl.duration_min} мин`
-        : `${formatCompact(lvl.sb)} / ${formatCompact(lvl.bb)}${lvl.ante ? " · " + formatCompact(lvl.ante) : ""}`;
-
-      rows.push(`
-        <div class="structure-row ${cls.join(" ")}">
-          <span class="s-num">${num}</span>
-          <span class="s-blinds">${blinds}</span>
-          <span class="s-dur">${lvl.duration_min}′</span>
-        </div>`);
-    }
-    el.structureList.innerHTML = rows.join("");
-
-    // Шрифт настроен на «столько-то строк по высоте»: если строк не хватает
-    // на всю панель (турнир почти закончился), растягивать нечего.
-    el.structureList.classList.toggle("is-full", rows.length >= rowsToShow);
-  }
 
   // При изменении размера окна число видимых строк меняется — перерисовываем
   let resizeTimer = null;
@@ -312,16 +329,21 @@
     const totalSec = Math.ceil(remainingMs / 1000);
     el.timer.textContent = formatClock(totalSec);
 
-    // Предупреждение за последние 10 секунд
-    const warn = t.is_running && remainingMs > 0 && remainingMs <= 10000;
+        // Предупреждение за последние 5 секунд: тик ровно раз в секунду,
+    // в такт отсчёту цифр на таймере. Каждую секунду — один сигнал.
+    // Порог 5 (а не 10): на табло видно и цифры, и каждый «удар».
+    const warn = t.is_running && remainingMs > 0 && remainingMs <= 5000;
     el.timer.classList.toggle("warning", warn);
 
-    // Звук ровно на входе в 10-секундную зону (один раз)
-    if (warn && !lastWarningState) {
-      if (soundEnabled) Audio.warningBeep();
-      lastWarningState = true;
-    } else if (!warn) {
-      lastWarningState = false;
+    if (warn) {
+      // totalSec: 5,4,3,2,1 — по нему выбираем «тон секунды»
+      if (totalSec !== lastCountdownSecond && totalSec > 0) {
+        lastCountdownSecond = totalSec;
+        if (soundEnabled) Audio.countdownTick(totalSec);
+      }
+    } else {
+      // Вне зоны: при следующем входе отсчёт начнётся заново
+      lastCountdownSecond = 0;
     }
   }
 
@@ -329,6 +351,85 @@
   // Перерыв считаем реже: точность до секунды не нужна, а текст «1 ч 05 мин»
   // меняется раз в минуту — перерисовывать его 4 раза в секунду незачем
   setInterval(updateNextBreak, 1000);
+
+  // ---------- Выбор звуков прямо с табло ----------
+  // Список звуков сохраняется в localStorage («poker.audio.variants»).
+  // Его же читает pages /audio и это же применяет табло при загрузке,
+  // поэтому выбор «переживает» перезапуск и работает на всех вкладках.
+  const SOUND_KEY = "poker.audio.variants";
+
+  function readSoundChoice() {
+    try {
+      const raw = localStorage.getItem(SOUND_KEY);
+      if (raw) {
+        const saved = JSON.parse(raw);
+        return {
+          countdown: saved.countdown || "metronome",
+          level: saved.level || "fanfare",
+        };
+      }
+    } catch (e) { /* приватный режим / битый JSON */ }
+    return { countdown: "metronome", level: "fanfare" };
+  }
+
+  function saveSoundChoice(choice) {
+    try {
+      localStorage.setItem(SOUND_KEY, JSON.stringify(choice));
+    } catch (e) { /* приватный режим — не сохраняем, но звук работает */ }
+  }
+
+  const soundChoice = readSoundChoice();
+
+  // Селекты в разметке (могут отсутствовать — тогда просто не настраиваем)
+  if (el.countdownSound) el.countdownSound.value = soundChoice.countdown;
+  if (el.levelSound) el.levelSound.value = soundChoice.level;
+
+  // Применяем сохранённый выбор к звуковому движку
+  Audio.setCountdownVariant(soundChoice.countdown);
+  Audio.setLevelVariant(soundChoice.level);
+
+  if (el.countdownSound) {
+    el.countdownSound.addEventListener("change", () => {
+      soundChoice.countdown = el.countdownSound.value;
+      Audio.setCountdownVariant(soundChoice.countdown);
+      saveSoundChoice(soundChoice);
+      showToast("Звук отсчёта: " + el.countdownSound.value);
+    });
+  }
+
+  if (el.levelSound) {
+    el.levelSound.addEventListener("change", () => {
+      soundChoice.level = el.levelSound.value;
+      Audio.setLevelVariant(soundChoice.level);
+      saveSoundChoice(soundChoice);
+      showToast("Звук уровня: " + el.levelSound.value);
+    });
+  }
+
+  // Кнопки «прослушать»: короткий пример без выхода из табло
+  if (el.previewCountdown) {
+    el.previewCountdown.addEventListener("click", () => {
+      Audio.setCountdownVariant(soundChoice.countdown);
+      Audio.countdownTick(5);
+      setTimeout(() => Audio.countdownTick(4), 400);
+      setTimeout(() => Audio.countdownTick(3), 800);
+    });
+  }
+  if (el.previewLevel) {
+    el.previewLevel.addEventListener("click", () => {
+      Audio.setLevelVariant(soundChoice.level);
+      Audio.levelChangeVariantSound();
+    });
+  }
+
+  // Показ/скрытие блока выбора: кнопка оверлея и клавиша S
+  function toggleSoundPicker() {
+    if (!el.soundPicker) return;
+    el.soundPicker.hidden = !el.soundPicker.hidden;
+  }
+  if (el.btnSoundPicker) {
+    el.btnSoundPicker.addEventListener("click", toggleSoundPicker);
+  }
 
   // ---------- Toast ----------
   let toastTimer = null;
@@ -348,9 +449,10 @@
     }
   }
   el.btnFullscreen.addEventListener("click", toggleFullscreen);
-  document.addEventListener("keydown", (e) => {
+    document.addEventListener("keydown", (e) => {
     if (e.key === "f" || e.key === "F") toggleFullscreen();
     if (e.key === "m" || e.key === "M") toggleSound();
+    if (e.key === "s" || e.key === "S") toggleSoundPicker();
   });
 
   // ---------- Звук: включается по первому клику (браузерная политика) ----------

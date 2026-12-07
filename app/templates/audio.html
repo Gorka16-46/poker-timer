@@ -1,0 +1,149 @@
+{% extends "base.html" %}
+{% block title %}Звуки — ROYAL POKER CLUB{% endblock %}
+{% block body_class %}audio-page{% endblock %}
+{% block styles %}
+<style>
+  .audio-wrap {
+    max-width: 1100px;
+    margin: 0 auto;
+    padding: 2rem 1.5rem 4rem;
+    color: var(--text, #e9e3d4);
+  }
+  .audio-wrap h1 {
+    font-size: clamp(1.4rem, 3vw, 2.2rem);
+    margin: 0 0 0.4rem;
+  }
+  .audio-wrap .lead {
+    opacity: 0.75;
+    margin: 0 0 2rem;
+    font-size: 1rem;
+  }
+  .audio-section-title {
+    font-size: 1.25rem;
+    margin: 2.2rem 0 1rem;
+    padding-bottom: 0.4rem;
+    border-bottom: 1px solid rgba(255,255,255,0.12);
+  }
+  .audio-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+    gap: 1rem;
+  }
+  .audio-card {
+    background: rgba(255,255,255,0.04);
+    border: 2px solid rgba(255,255,255,0.10);
+    border-radius: 12px;
+    padding: 1.1rem 1.2rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.7rem;
+    transition: border-color 0.15s, background 0.15s;
+  }
+  .audio-card.selected {
+    border-color: #d4a72c;
+    background: rgba(212,167,44,0.10);
+  }
+  .audio-card h3 {
+    margin: 0;
+    font-size: 1.05rem;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+  .audio-card p {
+    margin: 0;
+    font-size: 0.88rem;
+    opacity: 0.72;
+    line-height: 1.45;
+    flex: 1;
+  }
+  .audio-card .badge-cur {
+    font-size: 0.72rem;
+    padding: 0.15rem 0.5rem;
+    border-radius: 999px;
+    background: #d4a72c;
+    color: #1a1a1a;
+    font-weight: 700;
+    display: none;
+  }
+  .audio-card.selected .badge-cur { display: inline-block; }
+  .audio-actions {
+    display: flex;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+  }
+  .audio-actions button {
+    flex: 1;
+    min-width: 100px;
+    padding: 0.55rem 0.8rem;
+    border-radius: 8px;
+    border: 1px solid rgba(255,255,255,0.18);
+    background: rgba(255,255,255,0.07);
+    color: inherit;
+    font: inherit;
+    font-size: 0.88rem;
+    cursor: pointer;
+    transition: background 0.15s;
+  }
+  .audio-actions button:hover { background: rgba(255,255,255,0.14); }
+  .audio-actions button.play { border-color: #d4a72c; }
+  .audio-actions button.choose { border-color: rgba(255,255,255,0.30); }
+  .audio-card.selected .audio-actions button.choose {
+    background: #d4a72c;
+    color: #1a1a1a;
+    font-weight: 700;
+  }
+  .audio-hint {
+    margin-top: 2.5rem;
+    padding: 1rem 1.2rem;
+    border-left: 3px solid #d4a72c;
+    background: rgba(212,167,44,0.08);
+    border-radius: 6px;
+    font-size: 0.9rem;
+    line-height: 1.55;
+  }
+  .audio-status {
+    margin-top: 1.5rem;
+    font-size: 1rem;
+    opacity: 0.85;
+  }
+  .audio-status b { color: #d4a72c; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="audio-wrap">
+  <h1>Звуки табло</h1>
+  <p class="lead">
+    Прослушайте варианты и выберите те, что подходят вашему залу.
+    Выбор сохраняется в браузере на этом устройстве.
+  </p>
+
+  <h2 class="audio-section-title">1. Последние 5 секунд уровня</h2>
+  <p class="lead" style="margin-top:-0.5rem;">
+    Тик играет ровно раз в секунду: 5 → 4 → 3 → 2 → 1, а затем — сигнал «время вышло».
+  </p>
+  <div class="audio-grid" id="countdownGrid"></div>
+
+  <h2 class="audio-section-title">2. Смена уровня</h2>
+  <p class="lead" style="margin-top:-0.5rem;">
+    Играет при переходе на следующий уровень.
+  </p>
+  <div class="audio-grid" id="levelGrid"></div>
+
+  <div class="audio-status" id="audioStatus"></div>
+
+  <div class="audio-hint">
+    <b>Совет по звуку:</b> включите громкость устройства так, как будете
+    слушать в зале, и проверьте <i>последние 5 секунд</i> — выбранный вариант
+    должен быть слышен, но не забивать разговоры за столом.
+    Если в зале шумно, лучше подойдёт «Гонг» или «Сирена»;
+    если тихо и уютно — «Колокольчик».
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/js/audio.js"></script>
+<script src="/static/js/audio-preview.js"></script>
+{% endblock %}

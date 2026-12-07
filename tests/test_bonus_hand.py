@@ -1,4 +1,5 @@
 """Тесты бонусной руки дня: модель, менеджер, API, влияние на фишки."""
+
 from __future__ import annotations
 
 import pytest
