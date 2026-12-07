@@ -91,8 +91,9 @@ class TournamentSettings(BaseModel):
 
 class TournamentInfo(BaseModel):
     """Метаданные турнира."""
-
-    name: str = "Новый турнир"
+    # Пусто по умолчанию: табло показывает нейтральное «Турнир»,
+    # а организатор при желании вводит название сам.
+    name: str = ""
     start_stack: int = 10000
     start_players: int = 9
     started_at: float | None = None  # unix-время старта турнира

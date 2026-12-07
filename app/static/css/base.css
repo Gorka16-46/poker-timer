@@ -1,13 +1,13 @@
 /* ==========================================================================
-   ROYAL POKER CLUB — базовые стили
+   Poker Timer — базовые стили
    Цвета: фон #4285B4 (66,133,180), текст #FFFFFF / #F0F0F0.
    Шрифты — системные, без CDN и внешних ресурсов.
    ========================================================================== */
 :root {
-  --royal-blue: #4285B4;
-  --royal-blue-rgb: 66, 133, 180;
-  --royal-blue-dark: #2d5f86;
-  --royal-blue-light: #5c9bcc;
+  --brand-blue: #4285B4;
+  --brand-blue-rgb: 66, 133, 180;
+  --brand-blue-dark: #2d5f86;
+  --brand-blue-light: #5c9bcc;
   --text: #FFFFFF;
   --text-soft: #F0F0F0;
   --gold: #FFD86B;
@@ -26,7 +26,7 @@ html, body {
   padding: 0;
   font-family: var(--font-main);
   color: var(--text);
-  background: var(--royal-blue);
+  background: var(--brand-blue);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
@@ -37,7 +37,7 @@ body {
   background:
     radial-gradient(ellipse 80% 60% at 50% -10%, rgba(255,255,255,0.28), transparent 60%),
     radial-gradient(ellipse 60% 50% at 100% 110%, rgba(255,255,255,0.10), transparent 60%),
-    linear-gradient(160deg, #5c9bcc 0%, var(--royal-blue) 35%, #356f9a 100%);
+    linear-gradient(160deg, #5c9bcc 0%, var(--brand-blue) 35%, #356f9a 100%);
 }
 
 h1, h2, h3 { margin: 0; font-weight: 800; letter-spacing: 0.01em; }
@@ -74,23 +74,14 @@ a { color: inherit; }
 .btn-warn { background: var(--warn); border-color: transparent; color: #221a00; }
 .btn-danger { background: var(--danger); border-color: transparent; color: #fff; }
 
-/* ---------- Логотип ---------- */
-.logo-royal {
+/* ---------- Название таймера ---------- */
+
+.landing-card .landing-title {
   font-weight: 900;
-  letter-spacing: 0.35em;
-  line-height: 1;
-  background: linear-gradient(180deg, #FFFFFF, #FFE9A8);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+  font-size: 2.6rem;
+  margin: 0 0 0.4rem;
+  color: #FFD86B;
   text-shadow: 0 2px 8px rgba(0,0,0,0.25);
-}
-.logo-sub {
-  font-weight: 700;
-  letter-spacing: 0.55em;
-  text-transform: uppercase;
-  color: var(--text-soft);
-  opacity: 0.95;
 }
 
 /* ---------- Лендинг ---------- */
@@ -110,9 +101,6 @@ a { color: inherit; }
   box-shadow: 0 20px 60px rgba(0,0,0,0.25);
   max-width: 480px;
 }
-.crown-lg { width: 90px; height: auto; margin: 0 auto 0.5rem; display: block; }
-.landing-card .logo-royal { font-size: 2.6rem; margin-bottom: 0.4rem; }
-.landing-card .logo-sub { font-size: 0.9rem; }
 .landing-tag { color: var(--text-soft); opacity: 0.9; margin: 1rem 0 1.6rem; }
 .landing-nav { display: flex; gap: 0.75rem; justify-content: center; flex-wrap: wrap; }
 .landing-hint { font-size: 0.8rem; color: var(--text-soft); opacity: 0.75; margin-top: 1.5rem; }

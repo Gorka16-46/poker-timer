@@ -1,10 +1,10 @@
 @echo off
 chcp 65001 >nul
-title ROYAL POKER CLUB - сборка PokerTimer.exe
+title Poker Timer - сборка PokerTimer.exe
 cd /d "%~dp0"
 
 echo ================================================
-echo   ROYAL POKER CLUB - сборка PokerTimer.exe
+echo   Poker Timer - сборка PokerTimer.exe
 echo ================================================
 echo.
 echo Собираем один файл, который запускается без Python.

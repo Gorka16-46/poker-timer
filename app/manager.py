@@ -86,7 +86,7 @@ class TournamentManager:
         levels = build_preset("normal") or []
         start_stack = 20000
         return TournamentSnapshot(
-            info={"name": "Новый турнир", "start_stack": start_stack, "start_players": 9},
+            info={"name": "", "start_stack": start_stack, "start_players": 9},
             settings=TournamentSettings(start_stack=start_stack),
             levels=levels,
             timer={"remaining_ms_at_pause": levels[0].duration_min * 60_000 if levels else 0},
@@ -492,7 +492,11 @@ class TournamentManager:
                 if v is not None or k in nullable
             })
             self._snapshot.settings = TournamentSettings(**merged)
-            if payload.get("name"):
+            # Название сохраняем как есть, в том числе пустым:
+            # `if payload.get("name")` не пропускал ввод "", из-за чего
+            # старое название оставалось в базе и снова показывалось
+            # после перезапуска. Проверяем именно наличие ключа.
+            if "name" in payload and payload["name"] is not None:
                 self._snapshot.info.name = payload["name"]
             if payload.get("start_stack") is not None:
                 self._snapshot.info.start_stack = int(payload["start_stack"])

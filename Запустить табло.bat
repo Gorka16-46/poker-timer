@@ -1,10 +1,10 @@
 @echo off
 chcp 65001 >nul
-title ROYAL POKER CLUB - Poker Timer
+title Poker Timer
 cd /d "%~dp0"
 
 echo ================================================
-echo   ROYAL POKER CLUB - табло турнира
+echo   Poker Timer - табло турнира
 echo ================================================
 echo.
 echo Внимание: не выключайте это окно во время турнира.

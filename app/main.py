@@ -43,7 +43,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         logger.info("Poker Timer остановлен")
 
 
-app = FastAPI(title="ROYAL POKER CLUB — Poker Timer", lifespan=lifespan)
+app = FastAPI(title="Poker Timer", lifespan=lifespan)
 
 # Статика (CSS/JS) — раздаётся локально, без CDN
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")

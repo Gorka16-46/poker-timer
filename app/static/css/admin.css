@@ -18,9 +18,7 @@
   gap: 1rem;
 }
 .admin-brand { display: flex; align-items: center; gap: 0.6rem; }
-.mini-crown { font-size: 2rem; color: var(--gold); line-height: 1; }
-.logo-royal.small { font-size: 1.1rem; }
-.logo-sub.small { font-size: 0.55rem; }
+.logo-main.small { font-size: 1.3rem; font-weight: 800; color: var(--gold); }
 .admin-tools { display: flex; align-items: center; gap: 0.6rem; }
 .conn-dot {
   width: 10px; height: 10px; border-radius: 50%;
